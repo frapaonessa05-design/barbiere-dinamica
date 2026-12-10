@@ -8,6 +8,7 @@ export default function App({ Component, pageProps }) {
         <title>Barbiere Mirko — Catanzaro Lido | Prenotazioni online</title>
         <meta name="description" content="Barbiere Mirko a Catanzaro Lido, Viale Crotone 137. Taglio, barba e sfumature: prenota online in un minuto, senza telefonate. Orari 09:00-13:00, 15:00-19:00, chiuso domenica." />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#000000" />
         <meta property="og:title" content="Barbiere Mirko — Catanzaro Lido" />
         <meta property="og:description" content="Taglio, barba e sfumature. Prenota online in un minuto." />
         <meta property="og:type" content="website" />

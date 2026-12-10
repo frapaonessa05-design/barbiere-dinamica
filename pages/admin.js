@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, TIME_SLOTS, formatPrice } from '../lib/supabase';
+import { supabase, TIME_SLOTS, formatPrice, todayLocalStr, addDaysLocalStr, isValidDateStr, normalizePhone, normalizeWhatsApp, isValidPhone } from '../lib/supabase';
 
 const STATUS_LABEL = { pending: 'In attesa', confirmed: 'Confermata', completed: 'Completata', cancelled: 'Annullata' };
 
@@ -11,7 +11,7 @@ export default function Admin() {
   const [services, setServices] = useState([]);
   const [blocked, setBlocked] = useState([]);
   const [settings, setSettings] = useState({});
-  const [filterDate, setFilterDate] = useState(new Date().toISOString().slice(0, 10));
+  const [filterDate, setFilterDate] = useState(todayLocalStr());
   const [newService, setNewService] = useState({ name: '', duration_minutes: 30, price_euro: '15' });
   const [waitlist, setWaitlist] = useState([]);
   const [freedSlots, setFreedSlots] = useState([]);
@@ -59,7 +59,7 @@ export default function Admin() {
   // È un calcolo sullo stato attuale, non un evento: non si inventa nulla.
   async function loadWaitlistAndFreed() {
     try {
-      const { data: w } = await supabase.from('waitlist').select('*, services(name)').eq('status', 'waiting').order('date').order('time');
+      const { data: w } = await supabase.from('waitlist').select('*, services(name)').eq('status', 'waiting').gte('date', todayLocalStr()).order('date').order('time');
       const list = w || [];
       setWaitlist(list);
       const freed = [];
@@ -75,12 +75,15 @@ export default function Admin() {
   // Promemoria di domani + clienti da richiamare (solo dati reali di bookings).
   async function loadRemindersAndRecall() {
     try {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const tomorrow = addDaysLocalStr(todayLocalStr(), 1);
       const { data: tb } = await supabase.from('bookings').select('*, services(name)').eq('date', tomorrow).in('status', ['pending', 'confirmed']).order('time');
       setTomorrowReminders(tb || []);
+      const { data: future } = await supabase.from('bookings').select('customer_phone').gte('date', todayStr()).in('status', ['pending', 'confirmed']);
+      const futurePhones = new Set((future || []).map((r) => normalizePhone(r.customer_phone)));
       const { data: all } = await supabase.from('bookings').select('customer_name, customer_phone, date, status').lt('date', todayStr()).in('status', ['completed', 'confirmed']).order('date', { ascending: false });
       const byPhone = {};
       (all || []).forEach((r) => {
+        if (futurePhones.has(normalizePhone(r.customer_phone))) return; // ha già un appuntamento: non richiamarlo
         if (!byPhone[r.customer_phone]) byPhone[r.customer_phone] = r;
       });
       const today = new Date(todayStr() + 'T12:00:00');
@@ -92,11 +95,10 @@ export default function Admin() {
       setRecallClients(rec);
     } catch { setTomorrowReminders([]); setRecallClients([]); }
   }
-  function todayStr() { return new Date().toISOString().slice(0, 10); }
+  function todayStr() { return todayLocalStr(); }
 
   function waLink(phone, text) {
-    const digits = String(phone || '').replace(/[^0-9]/g, '');
-    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+    return 'https://wa.me/' + normalizeWhatsApp(phone) + '?text=' + encodeURIComponent(text);
   }
   function reminderText(r) {
     return 'Ciao ' + r.customer_name + ', ti ricordo l\u2019appuntamento da Barbiere Mirko: ' + (r.services ? r.services.name : 'taglio') + ' domani ' + r.date + ' alle ' + r.time + ', in Viale Crotone 137 a Catanzaro Lido. Codice prenotazione: ' + r.code + '. Se non puoi venire, avvisaci così liberiamo il posto. A domani!';
@@ -117,6 +119,18 @@ export default function Admin() {
     setActionError('');
     const f = moveForm[id];
     if (!f || !f.date || !f.time) { alert('Scegli nuova data e orario'); return; }
+    // Stessi controlli del modulo prenotazione: data valida e non passata,
+    // orario in listino, giorno di chiusura, orario di oggi già passato,
+    // slot bloccato, slot già occupato.
+    if (!isValidDateStr(f.date)) { alert('La data non è valida'); return; }
+    if (f.date < todayLocalStr()) { alert('Quella data è passata'); return; }
+    if (!TIME_SLOTS.includes(f.time)) { alert('Orario non valido'); return; }
+    const CLOSED = { domenica: 0, lunedi: 1, 'lunedì': 1, martedi: 2, 'martedì': 2, mercoledi: 3, 'mercoledì': 3, giovedi: 4, 'giovedì': 4, venerdi: 5, 'venerdì': 5, sabato: 6 };
+    const closedNum = CLOSED[String(settings.closed_day || 'Domenica').trim().toLowerCase()];
+    if (closedNum !== undefined && new Date(f.date + 'T12:00:00').getDay() === closedNum) { alert('Il salone è chiuso il ' + (settings.closed_day || 'Domenica')); return; }
+    if (f.date === todayLocalStr() && f.time <= new Date().toTimeString().slice(0, 5)) { alert('Quell\u2019orario di oggi è già passato'); return; }
+    const { data: bl } = await supabase.from('blocked_slots').select('id').eq('date', f.date).eq('time', f.time);
+    if (bl && bl.length > 0) { alert('Quello slot è bloccato'); return; }
     const { data: clash } = await supabase.from('bookings').select('id').eq('date', f.date).eq('time', f.time).neq('status', 'cancelled').neq('id', id);
     if (clash && clash.length > 0) { alert('Quello slot è già occupato'); return; }
     const { error } = await supabase.from('bookings').update({ date: f.date, time: f.time }).eq('id', id);
@@ -137,6 +151,8 @@ export default function Admin() {
   async function addService(e) {
     e.preventDefault();
     setActionError('');
+    if (!newService.name.trim()) { alert('Inserisci il nome del servizio'); return; }
+    if (!Number(newService.duration_minutes) || Number(newService.duration_minutes) <= 0) { alert('Inserisci una durata valida in minuti'); return; }
     const priceCents = Math.round(Number(newService.price_euro) * 100);
     if (Number.isNaN(priceCents) || priceCents < 0) { alert('Inserisci un prezzo valido in euro'); return; }
     const { error } = await supabase.from('services').insert({ name: newService.name, duration_minutes: Number(newService.duration_minutes), price_cents: priceCents, active: true });
@@ -181,7 +197,10 @@ export default function Admin() {
   async function saveSettings(e) {
     e.preventDefault();
     setActionError('');
-    for (const [key, value] of Object.entries(settings)) {
+    const clean = { ...settings };
+    if (clean.whatsapp_number) clean.whatsapp_number = normalizeWhatsApp(clean.whatsapp_number);
+    setSettings(clean);
+    for (const [key, value] of Object.entries(clean)) {
       const { error } = await supabase.from('settings').upsert({ key, value: value || '' });
       if (reportError(error)) return;
     }

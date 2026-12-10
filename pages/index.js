@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, TIME_SLOTS, formatPrice, makeBookingCode } from '../lib/supabase';
+import { supabase, TIME_SLOTS, formatPrice, makeBookingCode, todayLocalStr, formatDateIT, isValidDateStr, normalizePhone, normalizeWhatsApp, isValidPhone } from '../lib/supabase';
 import BookingAssistant from '../components/BookingAssistant';
 
 const SHOP_ADDRESS = 'Viale Crotone 137, Catanzaro Lido';
@@ -63,7 +63,7 @@ export default function Home() {
     setTime('');
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocalStr();
   const CLOSED_DAY_NUM = { domenica: 0, lunedi: 1, 'lunedì': 1, martedi: 2, 'martedì': 2, mercoledi: 3, 'mercoledì': 3, giovedi: 4, 'giovedì': 4, venerdi: 5, 'venerdì': 5, sabato: 6 };
   const closedDayName = (settings.closed_day || 'Domenica').trim().toLowerCase();
   const closedDayNum = CLOSED_DAY_NUM[closedDayName];
@@ -71,7 +71,7 @@ export default function Home() {
   const isClosedDay = selectedDayNum !== null && closedDayNum !== undefined && selectedDayNum === closedDayNum;
   const nowHHMM = new Date().toTimeString().slice(0, 5);
   const freeSlots = TIME_SLOTS.filter((t) => !taken.includes(t) && !(isClosedDay) && !(date === today && t <= nowHHMM));
-  const whatsapp = settings.whatsapp_number || WHATSAPP_DEFAULT;
+  const whatsapp = normalizeWhatsApp(settings.whatsapp_number || WHATSAPP_DEFAULT);
   const shopName = settings.shop_name || 'Barbiere Mirko';
   const selectedService = services.find((s) => s.id === serviceId);
 
@@ -80,6 +80,21 @@ export default function Home() {
     setMessage(''); setBookingCode('');
     if (!serviceId || !date || !time || !name.trim() || !phone.trim()) {
       setMessage('Compila nome, telefono, servizio, data e orario.'); return;
+    }
+    if (!isValidDateStr(date)) {
+      setMessage('La data non è valida (es. 31 febbraio non esiste). Scegli un giorno dal calendario.'); return;
+    }
+    if (date < today) {
+      setMessage('Quella data è passata. Scegli un giorno da oggi in poi.'); return;
+    }
+    if (!TIME_SLOTS.includes(time)) {
+      setMessage('Orario non valido. Scegli uno degli orari liberi.'); return;
+    }
+    if (date === today && time <= nowHHMM) {
+      setMessage('Quell\u2019orario di oggi è già passato. Scegli un orario più tardi o un altro giorno.'); return;
+    }
+    if (!isValidPhone(phone)) {
+      setMessage('Il telefono non sembra valido: servono 9-10 cifre, es. 3293368161.'); return;
     }
     if (isClosedDay) {
       setMessage('Il salone è chiuso il ' + (settings.closed_day || 'Domenica') + '. Scegli un altro giorno.'); return;
@@ -93,15 +108,18 @@ export default function Home() {
       setLoading(false); loadTaken(date); return;
     }
     const code = makeBookingCode();
+    const cleanPhone = normalizePhone(phone);
     const { error } = await supabase.from('bookings').insert({
-      code, customer_name: name.trim(), customer_phone: phone.trim(),
+      code, customer_name: name.trim(), customer_phone: cleanPhone,
       service_id: serviceId, date, time, status: 'pending', notes: notes.trim() || null,
     });
     setLoading(false);
     if (error) { setMessage('Errore: ' + error.message); return; }
     setBookingCode(code);
     const svc = services.find((s) => s.id === serviceId);
-    setMessage('Prenotazione salvata! ' + (svc ? svc.name + ' — ' : '') + date + ' ore ' + time + '. Mostra questo codice in salone: ' + code);
+    setMessage('Prenotazione salvata! ' + (svc ? svc.name + ' — ' : '') + formatDateIT(date) + ' ore ' + time + '. Mostra questo codice in salone: ' + code);
+    // Modulo azzerato dopo il successo: niente doppie prenotazioni per sbaglio.
+    setDate(''); setTime(''); setName(''); setPhone(''); setNotes(''); setTaken([]);
     loadTaken(date);
   }
 
@@ -112,14 +130,17 @@ export default function Home() {
     setSearched(true);
     const byCode = await supabase.from('bookings').select('*, services(name)').eq('code', q.toUpperCase()).order('date', { ascending: false });
     if (byCode.data && byCode.data.length > 0) { setFound(byCode.data); return; }
-    const { data } = await supabase.from('bookings').select('*, services(name)').eq('customer_phone', q).order('date', { ascending: false });
+    const { data } = await supabase.from('bookings').select('*, services(name)').eq('customer_phone', normalizePhone(q)).order('date', { ascending: false });
     setFound(data || []);
   }
 
   async function cancelBooking(id) {
     if (!confirm('Vuoi annullare questa prenotazione?')) return;
-    await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', id);
+    const { error } = await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', id);
+    if (error) { setMessage('Non sono riuscito ad annullare: ' + error.message + ' Riprova tra un attimo.'); return; }
     setFound(found.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b)));
+    if (date) loadTaken(date);
+    setMessage('Prenotazione annullata. L\u2019orario è tornato libero per gli altri clienti.');
   }
 
   return (
@@ -270,7 +291,7 @@ export default function Home() {
                       <button key={t} type="button" aria-pressed={time === t} className={'time-chip' + (time === t ? ' selected' : '')} onClick={() => setTime(t)}>{t}</button>
                     ))}
                   </div>
-                  <p style={{ color: 'var(--muted)', marginBottom: 0 }}>{freeSlots.length === 0 ? 'Nessun orario libero in questa data: prova un altro giorno.' : freeSlots.length + ' orari liberi il ' + date + '. Gli orari prenotati o bloccati non compaiono.'}</p>
+                  <p style={{ color: 'var(--muted)', marginBottom: 0 }}>{freeSlots.length === 0 ? 'Nessun orario libero in questa data: prova un altro giorno.' : freeSlots.length + ' orari liberi il ' + formatDateIT(date) + '. Gli orari prenotati o bloccati non compaiono.'}</p>
                 </>
               )}
             </div>
@@ -312,7 +333,7 @@ export default function Home() {
           )}
           {found.map((b) => (
             <div key={b.id} className="booking-card">
-              <strong>{b.services ? b.services.name : 'Servizio'}</strong> — {b.date} ore {b.time}{' '}
+              <strong>{b.services ? b.services.name : 'Servizio'}</strong> — {formatDateIT(b.date)} ore {b.time}{' '}
               <span className={'badge' + (b.status === 'confirmed' ? ' badge-confirmed' : b.status === 'cancelled' ? ' badge-cancelled' : '')}>{STATUS_LABEL[b.status] || b.status}</span><br />
               {b.customer_name} — Codice: {b.code}
               {b.status !== 'cancelled' && b.status !== 'completed' && (

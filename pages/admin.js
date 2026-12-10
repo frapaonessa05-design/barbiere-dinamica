@@ -15,6 +15,7 @@ export default function Admin() {
   const [newService, setNewService] = useState({ name: '', duration_minutes: 30, price_cents: 1500 });
   const [blockForm, setBlockForm] = useState({ date: '', time: '09:00', reason: '' });
   const [moveForm, setMoveForm] = useState({});
+  const [tab, setTab] = useState('agenda');
 
   useEffect(() => { if (typeof window !== 'undefined' && sessionStorage.getItem('barbiere-admin') === '1') setAuthed(true); }, []);
   useEffect(() => { if (authed) loadAll(); }, [authed, filterDate]);
@@ -71,81 +72,138 @@ export default function Admin() {
   }
 
   const todayCount = bookings.filter((b) => b.status !== 'cancelled').length;
+  const pendingCount = bookings.filter((b) => b.status === 'pending').length;
+  const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
+  const completedCount = bookings.filter((b) => b.status === 'completed').length;
+  const shopName = settings.shop_name || 'Barber Shop Demo';
 
   if (!authed) {
     return (
-      <main style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 420, margin: '60px auto', padding: 20 }}>
-        <h1>Pannello barbiere</h1>
-        <form onSubmit={login} style={{ display: 'grid', gap: 10 }}>
-          <label>PIN <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} style={{ display: 'block', width: '100%', padding: 10 }} /></label>
-          <button style={{ padding: 12, background: '#1a1a1a', color: '#fff', border: 0, borderRadius: 8 }}>Entra</button>
-        </form>
-        {error && <p style={{ color: 'red' }}>{error}</p>}
-        <p><a href="/">Torna alla vetrina</a></p>
-      </main>
+      <>
+        <header className="site-header">
+          <div className="header-inner">
+            <a className="brand" href="/">{shopName}<small>Barbiere &middot; Prenotazioni online</small></a>
+            <div className="header-actions">
+              <a className="btn btn-ghost" href="/">Torna alla vetrina</a>
+            </div>
+          </div>
+        </header>
+        <main className="container login-card">
+          <div className="card">
+            <h1>Pannello del barbiere</h1>
+            <p>Inserisci il PIN per gestire agenda, servizi e impostazioni.</p>
+            <form onSubmit={login} className="form-grid">
+              <label className="field">PIN <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
+              <button className="btn btn-dark" style={{ width: '100%' }}>Entra</button>
+            </form>
+            {error && <p className="notice notice-error">{error}</p>}
+          </div>
+          <p style={{ textAlign: 'center' }}><a href="/">Torna alla vetrina</a></p>
+        </main>
+      </>
     );
   }
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', maxWidth: 860, margin: '0 auto', padding: 20 }}>
-      <h1>Pannello barbiere</h1>
-      <p><a href="/">Vetrina cliente</a> · <button onClick={() => { sessionStorage.removeItem('barbiere-admin'); setAuthed(false); }}>Esci</button></p>
-      <label>Data agenda <input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} /></label>
-      <p>{todayCount} prenotazioni attive il {filterDate}</p>
-
-      <h2>Agenda</h2>
-      {bookings.length === 0 && <p>Nessuna prenotazione per questa data.</p>}
-      {bookings.map((b) => (
-        <div key={b.id} style={{ border: '1px solid #ddd', borderRadius: 8, padding: 12, marginBottom: 10 }}>
-          <strong>{b.time}</strong> — {b.services ? b.services.name : 'Servizio'} — {b.customer_name} ({b.customer_phone})<br />
-          Codice: {b.code} — Stato: {STATUS_LABEL[b.status]} {b.notes ? '— Note: ' + b.notes : ''}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-            <button onClick={() => setStatus(b.id, 'confirmed')}>Conferma</button>
-            <button onClick={() => setStatus(b.id, 'completed')}>Completa</button>
-            <button onClick={() => setStatus(b.id, 'cancelled')}>Annulla</button>
-          </div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <input type="date" onChange={(e) => setMoveForm({ ...moveForm, [b.id]: { ...moveForm[b.id], date: e.target.value } })} />
-            <select onChange={(e) => setMoveForm({ ...moveForm, [b.id]: { ...moveForm[b.id], time: e.target.value } })} defaultValue="">
-              <option value="">Orario</option>
-              {TIME_SLOTS.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-            <button onClick={() => moveBooking(b.id)}>Sposta</button>
-          </div>
+    <>
+      <div className="admin-hero">
+        <div className="container-wide">
+          <h1>Pannello del barbiere</h1>
+          <p>{shopName} &middot; <a href="/">Vetrina cliente</a> &middot; <a href="#" onClick={(e) => { e.preventDefault(); sessionStorage.removeItem('barbiere-admin'); setAuthed(false); }}>Esci</a></p>
         </div>
-      ))}
+      </div>
 
-      <h2>Blocca un orario</h2>
-      <form onSubmit={addBlocked} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <input type="date" required value={blockForm.date} onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })} />
-        <select value={blockForm.time} onChange={(e) => setBlockForm({ ...blockForm, time: e.target.value })}>{TIME_SLOTS.map((t) => <option key={t}>{t}</option>)}</select>
-        <input placeholder="Motivo (facoltativo)" value={blockForm.reason} onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} />
-        <button>Blocca</button>
-      </form>
-      {blocked.map((x) => <p key={x.id}>{x.time} — {x.reason || 'Bloccato'} <button onClick={() => removeBlocked(x.id)}>Sblocca</button></p>)}
+      <main className="container-wide">
+        <div className="stats-grid">
+          <div className="stat-card"><div className="stat-num">{todayCount}</div><div className="stat-label">Prenotazioni attive il {filterDate}</div></div>
+          <div className="stat-card"><div className="stat-num">{pendingCount}</div><div className="stat-label">In attesa</div></div>
+          <div className="stat-card"><div className="stat-num">{confirmedCount}</div><div className="stat-label">Confermate</div></div>
+          <div className="stat-card"><div className="stat-num">{completedCount}</div><div className="stat-label">Completate</div></div>
+        </div>
 
-      <h2>Servizi</h2>
-      {services.map((s) => (
-        <p key={s.id}>{s.name} — {formatPrice(s.price_cents)} ({s.duration_minutes} min) — {s.active ? 'Attivo' : 'Nascosto'}
-          <button onClick={() => toggleService(s)} style={{ marginLeft: 8 }}>{s.active ? 'Nascondi' : 'Mostra'}</button>
-          <button onClick={() => deleteService(s.id)} style={{ marginLeft: 6 }}>Elimina</button>
-        </p>
-      ))}
-      <form onSubmit={addService} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <input placeholder="Nome servizio" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} />
-        <input type="number" placeholder="Minuti" value={newService.duration_minutes} onChange={(e) => setNewService({ ...newService, duration_minutes: e.target.value })} style={{ width: 90 }} />
-        <input type="number" placeholder="Prezzo in centesimi (1500 = €15)" value={newService.price_cents} onChange={(e) => setNewService({ ...newService, price_cents: e.target.value })} style={{ width: 200 }} />
-        <button>Aggiungi servizio</button>
-      </form>
+        <div className="tabs">
+          <button className={'tab' + (tab === 'agenda' ? ' active' : '')} onClick={() => setTab('agenda')}>Agenda</button>
+          <button className={'tab' + (tab === 'servizi' ? ' active' : '')} onClick={() => setTab('servizi')}>Servizi e prezzi</button>
+          <button className={'tab' + (tab === 'blocchi' ? ' active' : '')} onClick={() => setTab('blocchi')}>Blocchi orari</button>
+          <button className={'tab' + (tab === 'impostazioni' ? ' active' : '')} onClick={() => setTab('impostazioni')}>Impostazioni</button>
+        </div>
 
-      <h2>Impostazioni</h2>
-      <form onSubmit={saveSettings} style={{ display: 'grid', gap: 8, maxWidth: 480 }}>
-        <label>Nome salone <input value={settings.shop_name || ''} onChange={(e) => setSettings({ ...settings, shop_name: e.target.value })} /></label>
-        <label>Numero WhatsApp (senza +, es. 393331234567; vuoto = pulsante disattivato) <input value={settings.whatsapp_number || ''} onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })} /></label>
-        <label>Orari <input value={settings.opening_hours || ''} onChange={(e) => setSettings({ ...settings, opening_hours: e.target.value })} /></label>
-        <label>Giorno di chiusura <input value={settings.closed_day || ''} onChange={(e) => setSettings({ ...settings, closed_day: e.target.value })} /></label>
-        <button>Salva impostazioni</button>
-      </form>
-    </main>
+        {tab === 'agenda' && (
+          <section>
+            <label className="field" style={{ maxWidth: 260 }}>Data agenda
+              <input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+            </label>
+            <h2>Agenda</h2>
+            {bookings.length === 0 && <p className="notice notice-info">Nessuna prenotazione per questa data.</p>}
+            {bookings.map((b) => (
+              <div key={b.id} className="booking-card">
+                <strong>{b.time}</strong> — {b.services ? b.services.name : 'Servizio'} — {b.customer_name} ({b.customer_phone})<br />
+                Codice: {b.code} — Stato: <span className={'badge' + (b.status === 'confirmed' ? ' badge-confirmed' : b.status === 'cancelled' ? ' badge-cancelled' : '')}>{STATUS_LABEL[b.status]}</span> {b.notes ? '— Note: ' + b.notes : ''}
+                <div className="form-row" style={{ marginTop: 10 }}>
+                  <button className="btn btn-light btn-small" onClick={() => setStatus(b.id, 'confirmed')}>Conferma</button>
+                  <button className="btn btn-light btn-small" onClick={() => setStatus(b.id, 'completed')}>Completa</button>
+                  <button className="btn btn-light btn-small" onClick={() => setStatus(b.id, 'cancelled')}>Annulla</button>
+                </div>
+                <div className="form-row" style={{ marginTop: 8 }}>
+                  <input type="date" style={{ maxWidth: 170 }} onChange={(e) => setMoveForm({ ...moveForm, [b.id]: { ...moveForm[b.id], date: e.target.value } })} />
+                  <select style={{ maxWidth: 130 }} onChange={(e) => setMoveForm({ ...moveForm, [b.id]: { ...moveForm[b.id], time: e.target.value } })} defaultValue="">
+                    <option value="">Orario</option>
+                    {TIME_SLOTS.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                  <button className="btn btn-dark btn-small" onClick={() => moveBooking(b.id)}>Sposta</button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {tab === 'servizi' && (
+          <section>
+            <h2>Servizi</h2>
+            {services.map((s) => (
+              <div key={s.id} className="admin-row">
+                <span><strong>{s.name}</strong> — {formatPrice(s.price_cents)} ({s.duration_minutes} min) — {s.active ? 'Attivo' : 'Nascosto'}</span>
+                <span>
+                  <button className="btn btn-light btn-small" onClick={() => toggleService(s)}>{s.active ? 'Nascondi' : 'Mostra'}</button>{' '}
+                  <button className="btn btn-light btn-small" onClick={() => deleteService(s.id)}>Elimina</button>
+                </span>
+              </div>
+            ))}
+            <form onSubmit={addService} className="form-row" style={{ marginTop: 16 }}>
+              <input placeholder="Nome servizio" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} style={{ maxWidth: 220 }} />
+              <input type="number" placeholder="Minuti" value={newService.duration_minutes} onChange={(e) => setNewService({ ...newService, duration_minutes: e.target.value })} style={{ width: 90 }} />
+              <input type="number" placeholder="Prezzo in centesimi (1500 = €15)" value={newService.price_cents} onChange={(e) => setNewService({ ...newService, price_cents: e.target.value })} style={{ width: 220 }} />
+              <button className="btn btn-dark btn-small">Aggiungi servizio</button>
+            </form>
+          </section>
+        )}
+
+        {tab === 'blocchi' && (
+          <section>
+            <h2>Blocca un orario</h2>
+            <form onSubmit={addBlocked} className="form-row">
+              <input type="date" required value={blockForm.date} onChange={(e) => setBlockForm({ ...blockForm, date: e.target.value })} style={{ maxWidth: 180 }} />
+              <select value={blockForm.time} onChange={(e) => setBlockForm({ ...blockForm, time: e.target.value })} style={{ maxWidth: 120 }}>{TIME_SLOTS.map((t) => <option key={t}>{t}</option>)}</select>
+              <input placeholder="Motivo (facoltativo)" value={blockForm.reason} onChange={(e) => setBlockForm({ ...blockForm, reason: e.target.value })} style={{ maxWidth: 240 }} />
+              <button className="btn btn-dark btn-small">Blocca</button>
+            </form>
+            {blocked.map((x) => <p key={x.id}>{x.time} — {x.reason || 'Bloccato'} <button className="btn btn-light btn-small" onClick={() => removeBlocked(x.id)}>Sblocca</button></p>)}
+          </section>
+        )}
+
+        {tab === 'impostazioni' && (
+          <section>
+            <h2>Impostazioni</h2>
+            <form onSubmit={saveSettings} className="form-grid" style={{ maxWidth: 480 }}>
+              <label className="field">Nome salone <input value={settings.shop_name || ''} onChange={(e) => setSettings({ ...settings, shop_name: e.target.value })} /></label>
+              <label className="field">Numero WhatsApp (senza +, es. 393331234567; vuoto = pulsante disattivato) <input value={settings.whatsapp_number || ''} onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })} /></label>
+              <label className="field">Orari <input value={settings.opening_hours || ''} onChange={(e) => setSettings({ ...settings, opening_hours: e.target.value })} /></label>
+              <label className="field">Giorno di chiusura <input value={settings.closed_day || ''} onChange={(e) => setSettings({ ...settings, closed_day: e.target.value })} /></label>
+              <button className="btn btn-dark">Salva impostazioni</button>
+            </form>
+          </section>
+        )}
+      </main>
+    </>
   );
 }

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase, TIME_SLOTS, formatPrice, makeBookingCode } from '../lib/supabase';
+import BookingAssistant from '../components/BookingAssistant';
 
 const SHOP_ADDRESS = 'Viale Crotone 137, Catanzaro Lido';
+const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(SHOP_ADDRESS);
+const SHOP_PHONE_DISPLAY = '329 336 8161';
+const SHOP_PHONE_TEL = 'tel:+393293368161';
 const INSTAGRAM_URL = 'https://www.instagram.com/barbiere_mirko';
 const INSTAGRAM_HANDLE = '@barbiere_mirko';
 const INSTAGRAM_REELS_URL = 'https://www.instagram.com/barbiere_mirko/reels/';
@@ -37,6 +41,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState([]);
+  const [searched, setSearched] = useState(false);
 
   useEffect(() => { loadAll(); }, []);
   useEffect(() => { if (date) loadTaken(date); }, [date]);
@@ -58,16 +63,26 @@ export default function Home() {
     setTime('');
   }
 
-  const freeSlots = TIME_SLOTS.filter((t) => !taken.includes(t));
   const today = new Date().toISOString().slice(0, 10);
+  const CLOSED_DAY_NUM = { domenica: 0, lunedi: 1, 'lunedì': 1, martedi: 2, 'martedì': 2, mercoledi: 3, 'mercoledì': 3, giovedi: 4, 'giovedì': 4, venerdi: 5, 'venerdì': 5, sabato: 6 };
+  const closedDayName = (settings.closed_day || 'Domenica').trim().toLowerCase();
+  const closedDayNum = CLOSED_DAY_NUM[closedDayName];
+  const selectedDayNum = date ? new Date(date + 'T12:00:00').getDay() : null;
+  const isClosedDay = selectedDayNum !== null && closedDayNum !== undefined && selectedDayNum === closedDayNum;
+  const nowHHMM = new Date().toTimeString().slice(0, 5);
+  const freeSlots = TIME_SLOTS.filter((t) => !taken.includes(t) && !(isClosedDay) && !(date === today && t <= nowHHMM));
   const whatsapp = settings.whatsapp_number || WHATSAPP_DEFAULT;
   const shopName = settings.shop_name || 'Barbiere Mirko';
+  const selectedService = services.find((s) => s.id === serviceId);
 
   async function submit(e) {
     e.preventDefault();
     setMessage(''); setBookingCode('');
     if (!serviceId || !date || !time || !name.trim() || !phone.trim()) {
       setMessage('Compila nome, telefono, servizio, data e orario.'); return;
+    }
+    if (isClosedDay) {
+      setMessage('Il salone è chiuso il ' + (settings.closed_day || 'Domenica') + '. Scegli un altro giorno.'); return;
     }
     setLoading(true);
     // Ricontrollo anti-doppia prenotazione prima di inserire
@@ -85,7 +100,8 @@ export default function Home() {
     setLoading(false);
     if (error) { setMessage('Errore: ' + error.message); return; }
     setBookingCode(code);
-    setMessage('Prenotazione salvata! Mostra questo codice in salone: ' + code);
+    const svc = services.find((s) => s.id === serviceId);
+    setMessage('Prenotazione salvata! ' + (svc ? svc.name + ' — ' : '') + date + ' ore ' + time + '. Mostra questo codice in salone: ' + code);
     loadTaken(date);
   }
 
@@ -93,11 +109,10 @@ export default function Home() {
     e.preventDefault();
     const q = search.trim();
     if (!q) return;
-    let query = supabase.from('bookings').select('*, services(name)').order('date', { ascending: false });
-    // Cerca per codice (esatto) oppure per telefono
+    setSearched(true);
     const byCode = await supabase.from('bookings').select('*, services(name)').eq('code', q.toUpperCase()).order('date', { ascending: false });
     if (byCode.data && byCode.data.length > 0) { setFound(byCode.data); return; }
-    const { data } = await query.eq('customer_phone', q);
+    const { data } = await supabase.from('bookings').select('*, services(name)').eq('customer_phone', q).order('date', { ascending: false });
     setFound(data || []);
   }
 
@@ -125,8 +140,8 @@ export default function Home() {
           <span className="eyebrow">Barbiere &middot; Catanzaro Lido</span>
           <h1>{shopName}</h1>
           <p className="tagline">Tagli, barba e cura dell&rsquo;uomo, con la prenotazione in un minuto.</p>
-          <p className="meta">&#128205; {SHOP_ADDRESS}</p>
-          <p className="meta">Orari: {settings.opening_hours || '09:00-13:00, 15:00-19:00'} &mdash; Chiuso: {settings.closed_day || 'Domenica'}</p>
+          <p className="meta">&#128205; {SHOP_ADDRESS} &middot; <a href={MAPS_URL} target="_blank" rel="noreferrer" style={{ color: '#e8c98a' }}>Apri la mappa &rarr;</a></p>
+          <p className="meta">Orari: {settings.opening_hours || '09:00-13:00, 15:00-19:00'} &mdash; Chiuso: {settings.closed_day || 'Domenica'} &middot; Tel. <a href={SHOP_PHONE_TEL} style={{ color: '#e8c98a' }}>{SHOP_PHONE_DISPLAY}</a></p>
           <div className="hero-cta">
             <a className="btn btn-primary" href="#prenota">Prenota il tuo posto</a>
             <a className="btn btn-ghost" href="#servizi">Vedi i servizi</a>
@@ -146,10 +161,20 @@ export default function Home() {
               <p>Un barbershop moderno e artigianale, con specchi, poltrone rosse e il palo da barbiere. Prenoti online in un minuto e il posto è garantito.</p>
             </div>
             <div className="card salon-facts">
-              <p><strong>Dove</strong><br />{SHOP_ADDRESS}</p>
+              <p><strong>Dove</strong><br />{SHOP_ADDRESS}<br /><a href={MAPS_URL} target="_blank" rel="noreferrer">Apri la mappa e le indicazioni &rarr;</a></p>
               <p><strong>Orari</strong><br />{settings.opening_hours || '09:00-13:00, 15:00-19:00'}<br />Chiuso: {settings.closed_day || 'Domenica'}</p>
-              <p><strong>Contatti</strong><br /><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a><br /><a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp 329 336 8161</a></p>
+              <p><strong>Contatti</strong><br /><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a><br /><a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp {SHOP_PHONE_DISPLAY}</a><br /><a href={SHOP_PHONE_TEL}>Chiama {SHOP_PHONE_DISPLAY}</a></p>
             </div>
+          </div>
+        </section>
+
+        <section className="section" id="come-funziona">
+          <h2>Come funziona</h2>
+          <p className="section-sub">Tre passi e il posto è tuo.</p>
+          <div className="how-grid">
+            <div className="card how-card"><span className="step-num">1</span><strong>Prenoti online</strong><p>Scegli servizio, giorno e orario libero. Nessuna telefonata, nessun account.</p></div>
+            <div className="card how-card"><span className="step-num">2</span><strong>Ricevi il codice</strong><p>Alla conferma ti appare un codice di 6 lettere: è la tua prenotazione. Con codice o telefono puoi ritrovarla o annullarla quando vuoi.</p></div>
+            <div className="card how-card"><span className="step-num">3</span><strong>Vieni in salone</strong><p>Mostra il codice in salone all&apos;orario scelto. Se cambi idea, annulla online e l&apos;orario torna libero per gli altri.</p></div>
           </div>
         </section>
 
@@ -164,6 +189,7 @@ export default function Home() {
               <button
                 key={s.id}
                 type="button"
+                aria-pressed={serviceId === s.id}
                 className={'service-card' + (serviceId === s.id ? ' selected' : '')}
                 onClick={() => setServiceId(s.id)}
               >
@@ -205,7 +231,7 @@ export default function Home() {
             <span className="video-play" aria-hidden="true">&#9654;</span>
             <span>
               <strong>Guarda i reel di {INSTAGRAM_HANDLE}</strong>
-              <span className="video-sub">Fade, ricci e barba curata in video, direttamente su Instagram. I video non sono incorporati qui perché i link di Instagram cambiano e si rompono.</span>
+              <span className="video-sub">Fade, ricci e barba curata in video, direttamente su Instagram.</span>
             </span>
             <span className="btn btn-primary">Apri i reel &rarr;</span>
           </a>
@@ -234,14 +260,17 @@ export default function Home() {
             <div className="step">
               <p className="step-title"><span className="step-num">3</span> Orario</p>
               {!date && <p style={{ color: 'var(--muted)', marginTop: 0 }}>Prima scegli la data: vedrai solo gli orari ancora liberi.</p>}
-              {date && (
+              {date && isClosedDay && (
+                <p className="notice notice-error" style={{ marginTop: 0 }}>Il salone è chiuso il {settings.closed_day || 'Domenica'}. Scegli un altro giorno.</p>
+              )}
+              {date && !isClosedDay && (
                 <>
                   <div className="time-chips">
                     {freeSlots.map((t) => (
-                      <button key={t} type="button" className={'time-chip' + (time === t ? ' selected' : '')} onClick={() => setTime(t)}>{t}</button>
+                      <button key={t} type="button" aria-pressed={time === t} className={'time-chip' + (time === t ? ' selected' : '')} onClick={() => setTime(t)}>{t}</button>
                     ))}
                   </div>
-                  <p style={{ color: 'var(--muted)', marginBottom: 0 }}>{freeSlots.length} orari liberi il {date}. Gli orari prenotati o bloccati non compaiono.</p>
+                  <p style={{ color: 'var(--muted)', marginBottom: 0 }}>{freeSlots.length === 0 ? 'Nessun orario libero in questa data: prova un altro giorno.' : freeSlots.length + ' orari liberi il ' + date + '. Gli orari prenotati o bloccati non compaiono.'}</p>
                 </>
               )}
             </div>
@@ -249,8 +278,8 @@ export default function Home() {
             <div className="step">
               <p className="step-title"><span className="step-num">4</span> I tuoi dati</p>
               <div className="form-grid">
-                <label className="field">Nome e cognome <input value={name} onChange={(e) => setName(e.target.value)} /></label>
-                <label className="field">Telefono <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="es. 3331234567" /></label>
+                <label className="field">Nome e cognome <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <label className="field">Telefono <input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="es. 3331234567" /></label>
                 <label className="field">Note (facoltativo) <input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
               </div>
             </div>
@@ -258,6 +287,7 @@ export default function Home() {
             <button className="btn btn-dark" disabled={loading} style={{ width: '100%' }}>
               {loading ? 'Salvataggio\u2026' : 'Conferma prenotazione'}
             </button>
+            <p className="privacy-note">Nome e telefono servono solo per questa prenotazione e per ritrovarti in agenda. Nessun account, nessuna newsletter.</p>
           </form>
           {message && (
             <div className={'notice ' + (bookingCode ? 'notice-ok' : 'notice-error')}>
@@ -266,7 +296,7 @@ export default function Home() {
             </div>
           )}
           {bookingCode && whatsapp && (
-            <p><a className="btn btn-primary" target="_blank" rel="noreferrer" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent('Ciao, ho prenotato con codice ' + bookingCode)}`}>Avvisa il barbiere su WhatsApp</a></p>
+            <p><a className="btn btn-primary" target="_blank" rel="noreferrer" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent('Ciao Barbiere Mirko, ho prenotato ' + (selectedService ? selectedService.name + ' ' : '') + 'il ' + date + ' alle ' + time + '. Codice: ' + bookingCode + ' — ' + name)}`}>Avvisa il barbiere su WhatsApp</a></p>
           )}
         </section>
 
@@ -274,9 +304,12 @@ export default function Home() {
           <h2>Trova o annulla la tua prenotazione</h2>
           <p className="section-sub">Ti basta il codice ricevuto o il numero di telefono.</p>
           <form onSubmit={searchBooking} style={{ display: 'flex', gap: 8 }}>
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Codice o telefono" style={{ flex: 1, padding: 8 }} />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Codice o telefono" aria-label="Codice o telefono" style={{ flex: 1, padding: 8 }} />
             <button className="btn btn-dark">Cerca</button>
           </form>
+          {searched && found.length === 0 && (
+            <p className="notice notice-info">Nessuna prenotazione trovata con quel codice o telefono. Controlla il codice (6 lettere) o scrivi al salone su WhatsApp.</p>
+          )}
           {found.map((b) => (
             <div key={b.id} className="booking-card">
               <strong>{b.services ? b.services.name : 'Servizio'}</strong> — {b.date} ore {b.time}{' '}
@@ -290,16 +323,22 @@ export default function Home() {
         </section>
 
         <section className="section">
-          <h2>Cosa dicono i clienti</h2>
-          <p className="section-sub">Le recensioni dei clienti appariranno qui.</p>
+          <h2>Parola ai clienti</h2>
+          <p className="section-sub">I lavori parlano da soli: guardali su Instagram, poi vieni a provarli.</p>
           <div className="reviews-grid">
             <div className="review-card">
-              <span className="stars" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
-              <p>Ancora nessuna recensione pubblicata. Le parole dei clienti del salone saranno aggiunte qui dal barbiere.</p>
+              <p>Sei già stato in salone? Raccontalo al barbiere in salone o su WhatsApp: le recensioni dei clienti vengono pubblicate qui dal salone.</p>
+              <p><a className="btn btn-light btn-small" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">Scrivi su WhatsApp &rarr;</a></p>
+            </div>
+            <div className="review-card">
+              <p>Vuoi vedere com&apos;è lavorare qui? I reel con fade, ricci e barba curata sono sul profilo Instagram del salone.</p>
+              <p><a className="btn btn-light btn-small" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Vedi i lavori su Instagram &rarr;</a></p>
             </div>
           </div>
         </section>
       </main>
+
+      <BookingAssistant services={services} settings={settings} />
 
       <footer className="site-footer">
         <div className="container">
@@ -320,7 +359,7 @@ export default function Home() {
               <p><a href="/admin">Area barbiere</a></p>
             </div>
           </div>
-          <div className="footer-bottom">Barbiere Mirko &mdash; {SHOP_ADDRESS} &middot; Instagram {INSTAGRAM_HANDLE} &middot; Servizi e orari si modificano dal pannello barbiere.</div>
+          <div className="footer-bottom">Barbiere Mirko &mdash; {SHOP_ADDRESS} &middot; Instagram {INSTAGRAM_HANDLE} &middot; Prenota online in un minuto.</div>
         </div>
       </footer>
     </>

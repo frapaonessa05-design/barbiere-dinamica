@@ -12,7 +12,11 @@ export default function Admin() {
   const [blocked, setBlocked] = useState([]);
   const [settings, setSettings] = useState({});
   const [filterDate, setFilterDate] = useState(new Date().toISOString().slice(0, 10));
-  const [newService, setNewService] = useState({ name: '', duration_minutes: 30, price_cents: 1500 });
+  const [newService, setNewService] = useState({ name: '', duration_minutes: 30, price_euro: '15' });
+  const [waitlist, setWaitlist] = useState([]);
+  const [freedSlots, setFreedSlots] = useState([]);
+  const [tomorrowReminders, setTomorrowReminders] = useState([]);
+  const [recallClients, setRecallClients] = useState([]);
   const [blockForm, setBlockForm] = useState({ date: '', time: '09:00', reason: '' });
   const [moveForm, setMoveForm] = useState({});
   const [tab, setTab] = useState('agenda');
@@ -46,6 +50,62 @@ export default function Admin() {
     const { data: st } = await supabase.from('settings').select('*');
     const map = {}; (st || []).forEach((r) => { map[r.key] = r.value; });
     setSettings(map);
+    loadWaitlistAndFreed();
+    loadRemindersAndRecall();
+  }
+
+  // Lista d'attesa + slot liberati: uno slot in attesa è "liberato" quando
+  // in quel giorno/ora non c'è più nessuna prenotazione attiva né un blocco.
+  // È un calcolo sullo stato attuale, non un evento: non si inventa nulla.
+  async function loadWaitlistAndFreed() {
+    try {
+      const { data: w } = await supabase.from('waitlist').select('*, services(name)').eq('status', 'waiting').order('date').order('time');
+      const list = w || [];
+      setWaitlist(list);
+      const freed = [];
+      for (const row of list) {
+        const { data: bk } = await supabase.from('bookings').select('id').eq('date', row.date).eq('time', row.time).neq('status', 'cancelled');
+        const { data: bl } = await supabase.from('blocked_slots').select('id').eq('date', row.date).eq('time', row.time);
+        if ((!bk || bk.length === 0) && (!bl || bl.length === 0)) freed.push(row);
+      }
+      setFreedSlots(freed);
+    } catch { setWaitlist([]); setFreedSlots([]); }
+  }
+
+  // Promemoria di domani + clienti da richiamare (solo dati reali di bookings).
+  async function loadRemindersAndRecall() {
+    try {
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const { data: tb } = await supabase.from('bookings').select('*, services(name)').eq('date', tomorrow).in('status', ['pending', 'confirmed']).order('time');
+      setTomorrowReminders(tb || []);
+      const { data: all } = await supabase.from('bookings').select('customer_name, customer_phone, date, status').lt('date', todayStr()).in('status', ['completed', 'confirmed']).order('date', { ascending: false });
+      const byPhone = {};
+      (all || []).forEach((r) => {
+        if (!byPhone[r.customer_phone]) byPhone[r.customer_phone] = r;
+      });
+      const today = new Date(todayStr() + 'T12:00:00');
+      const rec = Object.values(byPhone).map((r) => {
+        const last = new Date(r.date + 'T12:00:00');
+        const days = Math.round((today - last) / 86400000);
+        return { ...r, days };
+      }).filter((r) => r.days >= 21).sort((a, b) => b.days - a.days);
+      setRecallClients(rec);
+    } catch { setTomorrowReminders([]); setRecallClients([]); }
+  }
+  function todayStr() { return new Date().toISOString().slice(0, 10); }
+
+  function waLink(phone, text) {
+    const digits = String(phone || '').replace(/[^0-9]/g, '');
+    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+  }
+  function reminderText(r) {
+    return 'Ciao ' + r.customer_name + ', ti ricordo l\u2019appuntamento da Barbiere Mirko: ' + (r.services ? r.services.name : 'taglio') + ' domani ' + r.date + ' alle ' + r.time + ', in Viale Crotone 137 a Catanzaro Lido. Codice prenotazione: ' + r.code + '. Se non puoi venire, avvisaci così liberiamo il posto. A domani!';
+  }
+  function recallText(r) {
+    return 'Ciao ' + r.customer_name + ', sono Mirko del Barbiere Mirko a Catanzaro Lido. Sono passati ' + r.days + ' giorni dall\u2019ultimo taglio: vuoi fissare il prossimo? Prenoti online in un minuto, ti lascio il link quando vuoi. A presto!';
+  }
+  function freedSlotText(row) {
+    return 'Ciao ' + row.customer_name + ', buone notizie: si \u00e8 liberato lo slot che aspettavi da Barbiere Mirko — ' + (row.services ? row.services.name + ' ' : '') + row.date + ' alle ' + row.time + ', Viale Crotone 137 a Catanzaro Lido. Vuoi tenerlo? Rispondi qui e te lo blocco subito.';
   }
 
   async function setStatus(id, status) {
@@ -77,9 +137,16 @@ export default function Admin() {
   async function addService(e) {
     e.preventDefault();
     setActionError('');
-    const { error } = await supabase.from('services').insert({ name: newService.name, duration_minutes: Number(newService.duration_minutes), price_cents: Number(newService.price_cents), active: true });
+    const priceCents = Math.round(Number(newService.price_euro) * 100);
+    if (Number.isNaN(priceCents) || priceCents < 0) { alert('Inserisci un prezzo valido in euro'); return; }
+    const { error } = await supabase.from('services').insert({ name: newService.name, duration_minutes: Number(newService.duration_minutes), price_cents: priceCents, active: true });
     if (reportError(error)) return;
-    setNewService({ name: '', duration_minutes: 30, price_cents: 1500 }); loadAll();
+    setNewService({ name: '', duration_minutes: 30, price_euro: '15' }); loadAll();
+  }
+  async function setWaitlistStatus(id, status) {
+    setActionError('');
+    const { error } = await supabase.from('waitlist').update({ status }).eq('id', id);
+    if (!reportError(error)) loadAll();
   }
   async function toggleService(s) {
     setActionError('');
@@ -176,6 +243,8 @@ export default function Admin() {
           <button className={'tab' + (tab === 'agenda' ? ' active' : '')} onClick={() => setTab('agenda')}>Agenda</button>
           <button className={'tab' + (tab === 'servizi' ? ' active' : '')} onClick={() => setTab('servizi')}>Servizi e prezzi</button>
           <button className={'tab' + (tab === 'blocchi' ? ' active' : '')} onClick={() => setTab('blocchi')}>Blocchi orari</button>
+          <button className={'tab' + (tab === 'attesa' ? ' active' : '')} onClick={() => setTab('attesa')}>Lista d&apos;attesa {freedSlots.length > 0 ? '(' + freedSlots.length + ' slot liberi!)' : ''}</button>
+          <button className={'tab' + (tab === 'promemoria' ? ' active' : '')} onClick={() => setTab('promemoria')}>Promemoria e richiami</button>
           <button className={'tab' + (tab === 'impostazioni' ? ' active' : '')} onClick={() => setTab('impostazioni')}>Impostazioni</button>
         </div>
 
@@ -240,7 +309,7 @@ export default function Admin() {
             <form onSubmit={addService} className="form-row" style={{ marginTop: 16 }}>
               <input placeholder="Nome servizio" required value={newService.name} onChange={(e) => setNewService({ ...newService, name: e.target.value })} style={{ maxWidth: 220 }} />
               <input type="number" placeholder="Minuti" value={newService.duration_minutes} onChange={(e) => setNewService({ ...newService, duration_minutes: e.target.value })} style={{ width: 90 }} />
-              <input type="number" placeholder="Prezzo in centesimi (1500 = €15)" value={newService.price_cents} onChange={(e) => setNewService({ ...newService, price_cents: e.target.value })} style={{ width: 220 }} />
+              <input type="number" min="0" step="0.01" placeholder="Prezzo in euro (es. 15)" value={newService.price_euro} onChange={(e) => setNewService({ ...newService, price_euro: e.target.value })} style={{ width: 220 }} />
               <button className="btn btn-dark btn-small">Aggiungi servizio</button>
             </form>
           </section>
@@ -259,12 +328,67 @@ export default function Admin() {
           </section>
         )}
 
+        {tab === 'attesa' && (
+          <section>
+            <h2>Lista d&apos;attesa</h2>
+            <p style={{ color: 'var(--muted)' }}>Chi ha chiesto uno slot già occupato. Quando lo slot si libera, lo vedi qui per primo e puoi contattarlo su WhatsApp con il messaggio già pronto. Niente invii automatici: ogni messaggio parte solo con un tuo clic.</p>
+            {freedSlots.length > 0 && (
+              <div className="notice notice-ok">
+                <p style={{ margin: '0 0 8px' }}><strong>Slot liberato!</strong> Questi slot in lista d&apos;attesa sono di nuovo liberi: contatta subito la persona, prima che li prenda qualcun altro.</p>
+                {freedSlots.map((row) => (
+                  <p key={row.id} style={{ margin: '6px 0' }}>
+                    <strong>{row.customer_name}</strong> ({row.customer_phone}) — {row.services ? row.services.name + ' — ' : ''}{row.date} ore {row.time}{' '}
+                    <a className="btn btn-dark btn-small" target="_blank" rel="noreferrer" href={waLink(row.customer_phone, freedSlotText(row))}>Scrivi su WhatsApp</a>{' '}
+                    <button className="btn btn-light btn-small" onClick={() => setWaitlistStatus(row.id, 'contacted')}>Segna contattato</button>
+                  </p>
+                ))}
+              </div>
+            )}
+            {waitlist.length === 0 && <p className="notice notice-info">Nessuno in lista d&apos;attesa.</p>}
+            {waitlist.map((row) => (
+              <div key={row.id} className="admin-row">
+                <span><strong>{row.customer_name}</strong> ({row.customer_phone}) — {row.services ? row.services.name + ' — ' : ''}{row.date} ore {row.time} {freedSlots.some((f) => f.id === row.id) ? '— Slot libero ora!' : '— In attesa'}</span>
+                <span>
+                  <a className="btn btn-light btn-small" target="_blank" rel="noreferrer" href={waLink(row.customer_phone, freedSlotText(row))}>WhatsApp</a>{' '}
+                  <button className="btn btn-light btn-small" onClick={() => setWaitlistStatus(row.id, 'booked')}>Prenotato</button>{' '}
+                  <button className="btn btn-light btn-small" onClick={() => setWaitlistStatus(row.id, 'removed')}>Rimuovi</button>
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {tab === 'promemoria' && (
+          <section>
+            <h2>Promemoria da inviare</h2>
+            <p style={{ color: 'var(--muted)' }}>Le prenotazioni di domani. Un clic apre WhatsApp con il promemoria già scritto (nome, giorno, ora, servizio, indirizzo, codice). I messaggi non partono da soli: li invii tu, uno per uno.</p>
+            {tomorrowReminders.length === 0 && <p className="notice notice-info">Nessuna prenotazione per domani.</p>}
+            {tomorrowReminders.map((r) => (
+              <div key={r.id} className="admin-row">
+                <span><strong>{r.customer_name}</strong> ({r.customer_phone}) — {r.services ? r.services.name + ' — ' : ''}domani ore {r.time} — Codice: {r.code}</span>
+                <span><a className="btn btn-dark btn-small" target="_blank" rel="noreferrer" href={waLink(r.customer_phone, reminderText(r))}>Invia promemoria su WhatsApp</a></span>
+              </div>
+            ))}
+
+            <h2 style={{ marginTop: 28 }}>Richiamare clienti</h2>
+            <p style={{ color: 'var(--muted)' }}>Clienti con l&apos;ultima prenotazione passata da almeno 21 giorni (solo dati reali delle prenotazioni). Un messaggio gentile, mai spam: un clic, un cliente alla volta.</p>
+            {recallClients.length === 0 && <p className="notice notice-info">Nessun cliente da richiamare al momento.</p>}
+            {recallClients.map((r) => (
+              <div key={r.customer_phone} className="admin-row">
+                <span><strong>{r.customer_name}</strong> ({r.customer_phone}) — ultimo appuntamento {r.date}, {r.days} giorni fa</span>
+                <span><a className="btn btn-light btn-small" target="_blank" rel="noreferrer" href={waLink(r.customer_phone, recallText(r))}>Richiamalo su WhatsApp</a></span>
+              </div>
+            ))}
+            <p style={{ color: 'var(--muted)', marginTop: 16 }}>Testo passaparola da girare ai clienti: &ldquo;Se ti trovi bene da Barbiere Mirko, Viale Crotone 137 a Catanzaro Lido, dillo a un amico: si prenota online in un minuto, Instagram @barbiere_mirko.&rdquo;</p>
+          </section>
+        )}
+
         {tab === 'impostazioni' && (
           <section>
             <h2>Impostazioni</h2>
             <form onSubmit={saveSettings} className="form-grid" style={{ maxWidth: 480 }}>
               <label className="field">Nome salone <input value={settings.shop_name || ''} onChange={(e) => setSettings({ ...settings, shop_name: e.target.value })} /></label>
-              <label className="field">Numero WhatsApp (senza +, es. 393331234567; vuoto = pulsante disattivato) <input value={settings.whatsapp_number || ''} onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })} /></label>
+              <label className="field">Numero WhatsApp (senza +, es. 393293368161) <input value={settings.whatsapp_number || ''} onChange={(e) => setSettings({ ...settings, whatsapp_number: e.target.value })} /></label>
               <label className="field">Orari <input value={settings.opening_hours || ''} onChange={(e) => setSettings({ ...settings, opening_hours: e.target.value })} /></label>
               <label className="field">Giorno di chiusura <input value={settings.closed_day || ''} onChange={(e) => setSettings({ ...settings, closed_day: e.target.value })} /></label>
               <button className="btn btn-dark">Salva impostazioni</button>

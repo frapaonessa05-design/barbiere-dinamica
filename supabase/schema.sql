@@ -6,12 +6,19 @@
 -- Servizi
 create table if not exists public.services (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null unique,
   duration_minutes integer not null default 30,
   price_cents integer not null default 0,
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+-- Se la tabella esisteva già senza vincolo unique, aggiungilo ora in modo
+-- idempotente (rieseguire lo script non fallisce e non duplica nulla).
+do $$ begin
+  alter table public.services add constraint services_name_unique unique (name);
+exception when duplicate_object then null;
+end $$;
+
 
 -- Prenotazioni
 create table if not exists public.bookings (
@@ -62,7 +69,13 @@ create table if not exists public.waitlist (
 );
 create index if not exists idx_waitlist_date_time on public.waitlist (date, time);
 create index if not exists idx_waitlist_phone on public.waitlist (customer_phone);
--- Permessi come per le altre tabelle (se RLS è disattivata, come nel deploy attuale).
+-- Permessi per TUTTE le tabelle (se RLS è disattivata, come nel deploy attuale).
+-- Senza questi GRANT la chiave anon non può leggere servizi/impostazioni
+-- né scrivere prenotazioni e lista d'attesa.
+grant select, insert, update, delete on public.services to anon, authenticated;
+grant select, insert, update, delete on public.bookings to anon, authenticated;
+grant select, insert, update, delete on public.blocked_slots to anon, authenticated;
+grant select, insert, update, delete on public.settings to anon, authenticated;
 grant select, insert, update, delete on public.waitlist to anon, authenticated;
 
 -- Indici utili
@@ -72,12 +85,15 @@ create index if not exists idx_bookings_phone on public.bookings (customer_phone
 create index if not exists idx_blocked_slots_date on public.blocked_slots (date);
 create index if not exists idx_services_active on public.services (active);
 
--- Dati del salone (modificabili dal pannello admin)
-insert into public.services (name, duration_minutes, price_cents, active) values
-  ('Taglio', 30, 1500, true),
-  ('Barba', 20, 1000, true),
-  ('Taglio + Barba', 50, 2200, true)
-on conflict do nothing;
+-- Dati del salone (modificabili dal pannello admin).
+-- INSERT ... SELECT ... WHERE NOT EXISTS: rieseguire lo script NON duplica
+-- i servizi, anche se la tabella non aveva ancora il vincolo unique(name).
+insert into public.services (name, duration_minutes, price_cents, active)
+select 'Taglio', 30, 1500, true where not exists (select 1 from public.services where name = 'Taglio');
+insert into public.services (name, duration_minutes, price_cents, active)
+select 'Barba', 20, 1000, true where not exists (select 1 from public.services where name = 'Barba');
+insert into public.services (name, duration_minutes, price_cents, active)
+select 'Taglio + Barba', 50, 2200, true where not exists (select 1 from public.services where name = 'Taglio + Barba');
 
 insert into public.settings (key, value) values
   ('shop_name', 'Barbiere Mirko'),
@@ -87,12 +103,13 @@ insert into public.settings (key, value) values
 on conflict (key) do nothing;
 
 -- NOTA SICUREZZA (leggi prima di andare online):
--- Questo pacchetto è un punto di partenza. Per impostazione predefinita
--- Supabase richiede Row Level Security: se la attivi senza policy,
--- l'app non riuscirà a leggere/scrivere. Per un piccolo salone,
--- puoi lasciare RLS disattivata sulle 5 tabelle in questa prima fase,
--- e attivarla in seguito con policy dedicate (lettura pubblica dei servizi,
--- scrittura prenotazioni e lista d'attesa limitata, scrittura admin solo
--- con service role).
+-- Il PIN del pannello è solo un cancello di interfaccia: l'API di login
+-- verifica il PIN lato server, ma RLS è DISATTIVATA e la chiave anon può
+-- leggere e scrivere le tabelle (servono i GRANT sopra). Chiunque abbia
+-- la chiave anon può leggere prenotazioni e telefoni. Non vendere l'app
+-- come "sicura" finché è così: prima di un uso su larga scala attiva RLS
+-- con policy dedicate (lettura pubblica dei soli servizi, scrittura
+-- prenotazioni e lista d'attesa limitata, scrittura admin solo con
+-- service role) e tieni SUPABASE_SERVICE_ROLE_KEY solo in Vercel.
 -- Non mettere MAI SUPABASE_SERVICE_ROLE_KEY nel codice visibile nel browser:
 -- va solo nelle variabili d'ambiente di Vercel, lato server.

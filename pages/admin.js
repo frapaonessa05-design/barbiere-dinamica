@@ -16,6 +16,14 @@ export default function Admin() {
   const [blockForm, setBlockForm] = useState({ date: '', time: '09:00', reason: '' });
   const [moveForm, setMoveForm] = useState({});
   const [tab, setTab] = useState('agenda');
+  const [actionError, setActionError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', duration_minutes: 30, price_euro: '' });
+
+  function reportError(err) {
+    if (err) { setActionError(err.message); alert(err.message); return true; }
+    return false;
+  }
 
   useEffect(() => { if (typeof window !== 'undefined' && sessionStorage.getItem('barbiere-admin') === '1') setAuthed(true); }, []);
   useEffect(() => { if (authed) loadAll(); }, [authed, filterDate]);
@@ -41,32 +49,74 @@ export default function Admin() {
   }
 
   async function setStatus(id, status) {
-    await supabase.from('bookings').update({ status }).eq('id', id); loadAll();
+    setActionError('');
+    const { error } = await supabase.from('bookings').update({ status }).eq('id', id);
+    if (!reportError(error)) loadAll();
   }
   async function moveBooking(id) {
+    setActionError('');
     const f = moveForm[id];
     if (!f || !f.date || !f.time) { alert('Scegli nuova data e orario'); return; }
     const { data: clash } = await supabase.from('bookings').select('id').eq('date', f.date).eq('time', f.time).neq('status', 'cancelled').neq('id', id);
     if (clash && clash.length > 0) { alert('Quello slot è già occupato'); return; }
-    await supabase.from('bookings').update({ date: f.date, time: f.time }).eq('id', id); loadAll();
+    const { error } = await supabase.from('bookings').update({ date: f.date, time: f.time }).eq('id', id);
+    if (!reportError(error)) loadAll();
   }
   async function addBlocked(e) {
     e.preventDefault();
+    setActionError('');
     const { error } = await supabase.from('blocked_slots').insert({ date: blockForm.date, time: blockForm.time, reason: blockForm.reason || null });
-    if (error) alert(error.message); else loadAll();
+    if (reportError(error)) return;
+    loadAll();
   }
-  async function removeBlocked(id) { await supabase.from('blocked_slots').delete().eq('id', id); loadAll(); }
+  async function removeBlocked(id) {
+    setActionError('');
+    const { error } = await supabase.from('blocked_slots').delete().eq('id', id);
+    if (!reportError(error)) loadAll();
+  }
   async function addService(e) {
     e.preventDefault();
-    await supabase.from('services').insert({ name: newService.name, duration_minutes: Number(newService.duration_minutes), price_cents: Number(newService.price_cents), active: true });
+    setActionError('');
+    const { error } = await supabase.from('services').insert({ name: newService.name, duration_minutes: Number(newService.duration_minutes), price_cents: Number(newService.price_cents), active: true });
+    if (reportError(error)) return;
     setNewService({ name: '', duration_minutes: 30, price_cents: 1500 }); loadAll();
   }
-  async function toggleService(s) { await supabase.from('services').update({ active: !s.active }).eq('id', s.id); loadAll(); }
-  async function deleteService(id) { if (confirm('Eliminare questo servizio?')) { await supabase.from('services').delete().eq('id', id); loadAll(); } }
+  async function toggleService(s) {
+    setActionError('');
+    const { error } = await supabase.from('services').update({ active: !s.active }).eq('id', s.id);
+    if (!reportError(error)) loadAll();
+  }
+  async function deleteService(id) {
+    if (confirm('Eliminare questo servizio?')) {
+      setActionError('');
+      const { error } = await supabase.from('services').delete().eq('id', id);
+      if (!reportError(error)) loadAll();
+    }
+  }
+  function startEdit(s) {
+    setActionError('');
+    setEditingId(s.id);
+    setEditForm({ name: s.name, duration_minutes: s.duration_minutes, price_euro: (s.price_cents / 100).toString() });
+  }
+  function cancelEdit() { setEditingId(null); setEditForm({ name: '', duration_minutes: 30, price_euro: '' }); }
+  async function saveEdit(id) {
+    setActionError('');
+    const name = editForm.name.trim();
+    const duration = Number(editForm.duration_minutes);
+    const priceCents = Math.round(Number(editForm.price_euro) * 100);
+    if (!name) { alert('Inserisci il nome del servizio'); return; }
+    if (!duration || duration <= 0) { alert('Inserisci una durata valida in minuti'); return; }
+    if (Number.isNaN(priceCents) || priceCents < 0) { alert('Inserisci un prezzo valido in euro'); return; }
+    const { error } = await supabase.from('services').update({ name, duration_minutes: duration, price_cents: priceCents }).eq('id', id);
+    if (reportError(error)) return;
+    setEditingId(null); loadAll();
+  }
   async function saveSettings(e) {
     e.preventDefault();
+    setActionError('');
     for (const [key, value] of Object.entries(settings)) {
-      await supabase.from('settings').upsert({ key, value: value || '' });
+      const { error } = await supabase.from('settings').upsert({ key, value: value || '' });
+      if (reportError(error)) return;
     }
     alert('Impostazioni salvate'); loadAll();
   }
@@ -114,6 +164,7 @@ export default function Admin() {
       </div>
 
       <main className="container-wide">
+        {actionError && <p className="notice notice-error">{actionError}</p>}
         <div className="stats-grid">
           <div className="stat-card"><div className="stat-num">{todayCount}</div><div className="stat-label">Prenotazioni attive il {filterDate}</div></div>
           <div className="stat-card"><div className="stat-num">{pendingCount}</div><div className="stat-label">In attesa</div></div>
@@ -162,11 +213,28 @@ export default function Admin() {
             <h2>Servizi</h2>
             {services.map((s) => (
               <div key={s.id} className="admin-row">
-                <span><strong>{s.name}</strong> — {formatPrice(s.price_cents)} ({s.duration_minutes} min) — {s.active ? 'Attivo' : 'Nascosto'}</span>
-                <span>
-                  <button className="btn btn-light btn-small" onClick={() => toggleService(s)}>{s.active ? 'Nascondi' : 'Mostra'}</button>{' '}
-                  <button className="btn btn-light btn-small" onClick={() => deleteService(s.id)}>Elimina</button>
-                </span>
+                {editingId === s.id ? (
+                  <>
+                    <span className="form-row" style={{ flexWrap: 'wrap' }}>
+                      <input placeholder="Nome servizio" required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} style={{ maxWidth: 220 }} />
+                      <input type="number" min="1" placeholder="Minuti" value={editForm.duration_minutes} onChange={(e) => setEditForm({ ...editForm, duration_minutes: e.target.value })} style={{ width: 90 }} />
+                      <input type="number" min="0" step="0.01" placeholder="Prezzo in euro" value={editForm.price_euro} onChange={(e) => setEditForm({ ...editForm, price_euro: e.target.value })} style={{ width: 120 }} />
+                    </span>
+                    <span>
+                      <button className="btn btn-dark btn-small" onClick={() => saveEdit(s.id)}>Salva</button>{' '}
+                      <button className="btn btn-light btn-small" onClick={cancelEdit}>Annulla</button>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span><strong>{s.name}</strong> — {formatPrice(s.price_cents)} ({s.duration_minutes} min) — {s.active ? 'Attivo' : 'Nascosto'}</span>
+                    <span>
+                      <button className="btn btn-light btn-small" onClick={() => startEdit(s)}>Modifica</button>{' '}
+                      <button className="btn btn-light btn-small" onClick={() => toggleService(s)}>{s.active ? 'Nascondi' : 'Mostra'}</button>{' '}
+                      <button className="btn btn-light btn-small" onClick={() => deleteService(s.id)}>Elimina</button>
+                    </span>
+                  </>
+                )}
               </div>
             ))}
             <form onSubmit={addService} className="form-row" style={{ marginTop: 16 }}>

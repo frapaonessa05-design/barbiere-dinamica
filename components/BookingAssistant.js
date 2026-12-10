@@ -8,7 +8,7 @@
 // altri liberi o la lista d'attesa. NON invia WhatsApp/SMS da solo: prepara
 // solo testi e link, l'invio resta un clic del cliente o del barbiere.
 import { useEffect, useRef, useState } from 'react';
-import { supabase, TIME_SLOTS, formatPrice, makeBookingCode } from '../lib/supabase';
+import { supabase, TIME_SLOTS, formatPrice, makeBookingCode, todayLocalStr, formatDateIT, isValidDateStr, normalizePhone, normalizeWhatsApp, isValidPhone, isYes, isNo } from '../lib/supabase';
 
 const SHOP_ADDRESS = 'Viale Crotone 137, Catanzaro Lido';
 const MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(SHOP_ADDRESS);
@@ -16,10 +16,8 @@ const INSTAGRAM_URL = 'https://www.instagram.com/barbiere_mirko';
 const WHATSAPP_DEFAULT = '393293368161';
 const CLOSED_DAY_NUM = { domenica: 0, lunedi: 1, 'lunedì': 1, martedi: 2, 'martedì': 2, mercoledi: 3, 'mercoledì': 3, giovedi: 4, 'giovedì': 4, venerdi: 5, 'venerdì': 5, sabato: 6 };
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
-function fmtDate(d) {
-  try { const [y, m, g] = d.split('-'); return g + '/' + m + '/' + y; } catch { return d; }
-}
+function todayStr() { return todayLocalStr(); }
+function fmtDate(d) { return formatDateIT(d); }
 
 export default function BookingAssistant({ services, settings }) {
   const [open, setOpen] = useState(false);
@@ -35,7 +33,7 @@ export default function BookingAssistant({ services, settings }) {
   const [waitFor, setWaitFor] = useState(null); // {serviceId, date, time}
   const boxRef = useRef(null);
 
-  const whatsapp = (settings && settings.whatsapp_number) || WHATSAPP_DEFAULT;
+  const whatsapp = normalizeWhatsApp((settings && settings.whatsapp_number) || WHATSAPP_DEFAULT);
   const hours = (settings && settings.opening_hours) || '09:00-13:00, 15:00-19:00';
   const closedDay = (settings && settings.closed_day) || 'Domenica';
   const closedNum = CLOSED_DAY_NUM[String(closedDay).trim().toLowerCase()];
@@ -120,14 +118,25 @@ export default function BookingAssistant({ services, settings }) {
 
   function parseDate(text) {
     const m = text.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
-    if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return text.trim();
+    if (m) {
+      const iso = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+      return isValidDateStr(iso) ? iso : null;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text.trim())) return isValidDateStr(text.trim()) ? text.trim() : null;
     return null;
+  }
+
+  // Parla l'orario digitato in testo libero, es. "10:00" o "alle 10".
+  function parseTime(text) {
+    const m = String(text || '').match(/(\d{1,2})[:.](\d{2})/);
+    if (!m) return null;
+    const t = m[1].padStart(2, '0') + ':' + m[2];
+    return TIME_SLOTS.includes(t) ? t : null;
   }
 
   async function pickDate(raw) {
     const d = parseDate(raw);
-    if (!d) { say('Non ho capito la data. Scrivila così: giorno/mese/anno, es. 12/12/2026.'); return; }
+    if (!d) { say('Non ho capito la data o non esiste (es. 31 febbraio). Scrivila così: giorno/mese/anno, es. 12/12/2026.'); return; }
     if (d < todayStr()) { say('Quella data è passata. Scegli un giorno da oggi in poi.'); return; }
     const { list, isClosed } = await loadFree(d);
     if (isClosed) { say('Il salone è chiuso il ' + closedDay + '. Scegli un altro giorno.'); return; }
@@ -194,7 +203,7 @@ export default function BookingAssistant({ services, settings }) {
     }
     const code = makeBookingCode();
     const { error } = await supabase.from('bookings').insert({
-      code, customer_name: draft.name.trim(), customer_phone: draft.phone.trim(),
+      code, customer_name: draft.name.trim(), customer_phone: normalizePhone(draft.phone),
       service_id: draft.serviceId, date: draft.date, time: draft.time, status: 'pending', notes: null,
     });
     setBusy(false);
@@ -212,9 +221,18 @@ export default function BookingAssistant({ services, settings }) {
   async function addToWaitlist(override) {
     if (!waitFor) return;
     const d = override || draft;
+    const phone = normalizePhone(d.phone || '');
+    if (!d.name || !isValidPhone(phone)) { say('Mi servono nome e un telefono valido (9-10 cifre) per la lista d\u2019attesa.'); return; }
     setBusy(true);
+    // Niente duplicati: stessa persona, stesso slot, già in attesa.
+    const { data: dup } = await supabase.from('waitlist').select('id').eq('customer_phone', phone).eq('date', waitFor.date).eq('time', waitFor.time).eq('status', 'waiting');
+    if (dup && dup.length > 0) {
+      setBusy(false);
+      say('Sei già in lista d\u2019attesa per ' + fmtDate(waitFor.date) + ' alle ' + waitFor.time + '. Appena si libera, il barbiere ti contatta.');
+      setStep('menu'); showMenu(); return;
+    }
     const { error } = await supabase.from('waitlist').insert({
-      customer_name: d.name ? d.name.trim() : '', customer_phone: d.phone ? d.phone.trim() : '',
+      customer_name: d.name.trim(), customer_phone: phone,
       service_id: waitFor.serviceId || null, date: waitFor.date, time: waitFor.time, status: 'waiting',
     });
     setBusy(false);
@@ -230,7 +248,7 @@ export default function BookingAssistant({ services, settings }) {
     const byCode = await supabase.from('bookings').select('*, services(name)').eq('code', query.toUpperCase()).order('date', { ascending: false });
     let rows = byCode.data || [];
     if (rows.length === 0) {
-      const { data } = await supabase.from('bookings').select('*, services(name)').eq('customer_phone', query).order('date', { ascending: false });
+      const { data } = await supabase.from('bookings').select('*, services(name)').eq('customer_phone', normalizePhone(query)).order('date', { ascending: false });
       rows = data || [];
     }
     setFound(rows);
@@ -246,8 +264,11 @@ export default function BookingAssistant({ services, settings }) {
 
   async function cancelBooking(id) {
     const { error } = await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', id);
-    if (error) { say('Non sono riuscito ad annullare: ' + error.message); return; }
+    if (error) { say('Non sono riuscito ad annullare: ' + error.message + ' Riprova tra un attimo.'); return; }
+    // Lo slot liberato è ora prenotabile da chiunque, anche in lista d'attesa.
+    const freed = found.find((b) => b.id === id);
     say('Prenotazione annullata. L\u2019orario è tornato libero per gli altri clienti. Se vuoi, prenotane un altro.');
+    if (freed) setFound((rows) => rows.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b)));
     setStep('menu');
     showMenu();
   }
@@ -319,16 +340,61 @@ export default function BookingAssistant({ services, settings }) {
       askPhone(); return;
     }
     if (step === 'phone' || step === 'waitPhone') {
-      const phone = text.replace(/[\s+]/g, '');
+      const phone = normalizePhone(text);
+      if (!isValidPhone(phone)) { say('Il numero non sembra valido: scrivi un telefono di 9-10 cifre, es. 3293368161.'); return; }
       const nd = { ...draft, phone };
       setDraft(nd);
       if (step === 'waitPhone') { addToWaitlist(nd); return; }
       // Prima di confermare: lo slot atteso si è liberato nel frattempo?
+      // Il draft NON viene buttato: se l'utente rifiuta lo slot liberato,
+      // la prenotazione in corso resta intatta.
       const freed = await checkFreedSlot(phone);
       if (freed) return;
       confirmDraft(nd); return;
     }
     if (step === 'search') { searchBookings(text); return; }
+
+    // --- B1: testo libero negli step che prima accettavano solo i chip ---
+    if (step === 'waitTime') {
+      const t = parseTime(text);
+      if (!t) { say('Dimmi un orario tra quelli del salone, es. 10:00 (orari: ' + TIME_SLOTS.join(', ') + ').'); return; }
+      const wf = { serviceId: draft.serviceId, date: draft.date, time: t };
+      setWaitFor(wf);
+      if (!draft.name) { say('Per la lista d\u2019attesa per ' + fmtDate(draft.date) + ' alle ' + t + ' mi serve il nome. Come ti chiami?'); setStep('waitName'); return; }
+      if (!draft.phone) { say('Ora il telefono, così il barbiere ti contatta appena si libera lo slot.'); setStep('waitPhone'); return; }
+      addToWaitlist(); return;
+    }
+    if (step === 'time') {
+      const t = parseTime(text);
+      if (!t) { say('Dimmi un orario tra quelli liberi, es. 10:00.'); return; }
+      if (!free.includes(t)) { say('Le ' + t + ' non sono libere. Gli orari liberi sono: ' + (free.join(', ') || 'nessuno per quel giorno') + '.'); return; }
+      pickTime(t); return;
+    }
+    if (step === 'confirm') {
+      if (isYes(low)) { createBooking(); return; }
+      if (isNo(low)) { say('Va bene, ricominciamo da capo.'); startBooking(); return; }
+      say('Dimmi pure "s\u00ec" per confermare o "no" per ricominciare.'); return;
+    }
+    if (step === 'waitOffer') {
+      if (isYes(low)) {
+        if (!draft.name) { say('Per la lista d\u2019attesa mi servono nome e telefono. Come ti chiami?'); setStep('waitName'); return; }
+        if (!draft.phone) { say('Ora il telefono, così il barbiere ti contatta appena si libera lo slot.'); setStep('waitPhone'); return; }
+        addToWaitlist(); return;
+      }
+      if (isNo(low)) { showMenu(); return; }
+      say('Vuoi metterti in lista d\u2019attesa? Rispondi "s\u00ec" o "no".'); return;
+    }
+    if (step === 'freedOffer') {
+      if (isYes(low)) { handleChip('__takeFreed'); return; }
+      if (isNo(low)) { say('Va bene, resti in lista d\u2019attesa. Se cambia idea, sono qui.'); showMenu(); return; }
+      say('Vuoi prenotare lo slot liberato? Rispondi "s\u00ec" o "no".'); return;
+    }
+    if (step === 'cancelConfirm') {
+      const active = found.find((b) => b.status !== 'cancelled' && b.status !== 'completed');
+      if (isYes(low) && active) { cancelBooking(active.id); return; }
+      if (isNo(low)) { showMenu(); return; }
+      say('Vuoi annullare la prenotazione trovata? Rispondi "s\u00ec" o "no".'); return;
+    }
 
     // Testo libero nel menu: risposte su orari, prezzi, indirizzo, Instagram, annullo.
     if (/orari|aperto|chiuso|quando apr|quando chiud/.test(low)) { answerInfo(); return; }

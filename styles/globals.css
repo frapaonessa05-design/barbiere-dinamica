@@ -533,7 +533,9 @@ input, select, textarea { padding: 12px 14px; border-radius: 12px; }
 .calendar {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 16px; margin-bottom: 12px;
+  min-width: 0; overflow: hidden;
 }
+.cal-dow { min-width: 0; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .cal-title { font-family: "Playfair Display", Georgia, serif; font-size: 20px; font-weight: 700; }
 .cal-nav {
@@ -543,20 +545,21 @@ input, select, textarea { padding: 12px 14px; border-radius: 12px; }
 }
 .cal-nav:hover:not(:disabled) { border-color: var(--accent-strong); }
 .cal-nav:disabled { opacity: 0.35; cursor: not-allowed; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .cal-dow {
   text-align: center; font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
   color: var(--muted); padding: 4px 0;
 }
 .cal-empty { min-height: 54px; }
 .cal-day {
-  min-height: 54px; border-radius: 10px; border: 1px solid var(--border);
+  min-width: 0; min-height: 54px; border-radius: 10px; border: 1px solid var(--border);
   background: #1a1815; color: var(--text); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   font-size: 15px; font-weight: 600; font-family: inherit; padding: 6px 2px;
   transition: border-color 0.15s ease, transform 0.15s ease;
+  overflow: hidden;
 }
-.cal-day small { font-size: 11px; font-weight: 400; line-height: 1.2; }
+.cal-day small { font-size: 11px; font-weight: 400; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
 .cal-day.free { border-color: rgba(74, 222, 128, 0.45); }
 .cal-day.free small { color: #4ade80; }
 .cal-day.partial { border-color: rgba(245, 158, 11, 0.55); }
@@ -576,8 +579,10 @@ input, select, textarea { padding: 12px 14px; border-radius: 12px; }
 .cal-fallback summary { cursor: pointer; color: var(--accent-strong); font-size: 14px; font-weight: 600; }
 .cal-fallback .field { margin-top: 10px; }
 @media (max-width: 560px) {
-  .cal-day { min-height: 48px; font-size: 14px; }
-  .cal-day small { font-size: 10px; }
+  .calendar { padding: 10px; }
+  .cal-grid { gap: 4px; }
+  .cal-day { min-height: 48px; font-size: 14px; padding: 4px 1px; }
+  .cal-day small { font-size: 9px; line-height: 1.1; }
   .hero { padding: 26px 0 26px; }
   .hero h1 { font-size: clamp(32px, 9vw, 40px); }
 }

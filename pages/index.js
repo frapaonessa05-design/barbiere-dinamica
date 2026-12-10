@@ -9,15 +9,15 @@ const WHATSAPP_DEFAULT = '393293368161';
 // Lavori migliori dal profilo Instagram @barbiere_mirko, verificati il 10/12/2026.
 // Descrizioni fedeli a quanto visibile in griglia; nessuna didascalia inventata.
 // I singoli post chiedono l'accesso, quindi niente URL CDN Instagram con token:
-// ogni card rimanda al profilo / ai reel.
+// ogni card rimanda al reel/post preciso verificato, non al profilo generico.
 const GALLERY = [
-  { kind: 'Video', date: '16/01/2025', title: 'Ricci e fade allo specchio', desc: 'Il barbiere allo specchio con ring light mentre sistema i ricci di un cliente con fade laterale.', tone: 'g1' },
-  { kind: 'Video', date: '09/01/2025', title: 'Fade sfumato, ciuffo corto', desc: 'Primo piano laterale di fade sfumato con ciuffo corto.', tone: 'g2' },
-  { kind: 'Foto', date: '09/01/2025', title: 'Al lavatesta', desc: 'Retro testa, capelli raccolti con pinze, mantellina bianca con forbici e baffi, vicino al lavatesta.', tone: 'g3' },
-  { kind: 'Video', date: '27/08/2024', title: 'Ciuffo riccio schiarito', desc: 'Profilo cliente con ciuffo riccio schiarito, fade e barba.', tone: 'g4' },
-  { kind: 'Video', date: '26/07/2024', title: 'Rifinitura con forbici', desc: 'Il barbiere rifinisce con forbici e pettine l\u2019attaccatura, in poltrona rossa.', tone: 'g1' },
-  { kind: 'Video', date: '22/06/2024', title: 'Riga netta e fade', desc: 'Capelli lisci pettinati all\u2019indietro con riga netta e fade.', tone: 'g2' },
-  { kind: 'Video', date: '23/05/2024', title: 'Barba curata in poltrona', desc: 'Cliente in poltrona con barba curata, barbiere con forbici.', tone: 'g3' },
+  { kind: 'Video', date: '16/01/2025', title: 'Ricci e fade allo specchio', desc: 'Il barbiere allo specchio con ring light mentre sistema i ricci di un cliente con fade laterale.', tone: 'g1', url: 'https://www.instagram.com/reel/DE47E1MIikR/' },
+  { kind: 'Video', date: '09/01/2025', title: 'Fade sfumato, ciuffo corto', desc: 'Primo piano laterale di fade sfumato con ciuffo corto.', tone: 'g2', url: 'https://www.instagram.com/reel/DEnAWyZoTrv/' },
+  { kind: 'Foto', date: '09/01/2025', title: 'Al lavatesta', desc: 'Retro testa, capelli raccolti con pinze, mantellina bianca con forbici e baffi, vicino al lavatesta.', tone: 'g3', url: 'https://www.instagram.com/p/DEmzoC2owho/' },
+  { kind: 'Video', date: '27/08/2024', title: 'Ciuffo riccio schiarito', desc: 'Profilo cliente con ciuffo riccio schiarito, fade e barba.', tone: 'g4', url: 'https://www.instagram.com/reel/C_LUA6jo4HS/' },
+  { kind: 'Video', date: '26/07/2024', title: 'Rifinitura con forbici', desc: 'Il barbiere rifinisce con forbici e pettine l\u2019attaccatura, in poltrona rossa.', tone: 'g1', url: 'https://www.instagram.com/reel/C94f57Nolm2/' },
+  { kind: 'Video', date: '22/06/2024', title: 'Riga netta e fade', desc: 'Capelli lisci pettinati all\u2019indietro con riga netta e fade.', tone: 'g2', url: 'https://www.instagram.com/reel/C8hfwoooHqi/' },
+  { kind: 'Video', date: '23/05/2024', title: 'Barba curata in poltrona', desc: 'Cliente in poltrona con barba curata, barbiere con forbici.', tone: 'g3', url: 'https://www.instagram.com/reel/C7UoBtIokmA/' },
 ];
 
 const STATUS_LABEL = { pending: 'In attesa', confirmed: 'Confermata', completed: 'Completata', cancelled: 'Annullata' };
@@ -183,7 +183,7 @@ export default function Home() {
           <p className="section-sub">Una selezione dal profilo Instagram {INSTAGRAM_HANDLE}: fade, ricci e barba curata. Le foto e i video originali sono su Instagram.</p>
           <div className="gallery-grid">
             {GALLERY.map((g) => (
-              <a key={g.title + g.date} className="gallery-card" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+              <a key={g.title + g.date} className="gallery-card" href={g.url} target="_blank" rel="noreferrer">
                 <span className={'gallery-visual ' + g.tone}>
                   <span className="gallery-type">{g.kind === 'Video' ? '\u25B6 Video' : '\u2318 Foto'}</span>
                   <span className="gallery-title">{g.title}</span>

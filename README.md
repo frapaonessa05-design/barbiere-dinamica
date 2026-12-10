@@ -1,21 +1,29 @@
-# Barbiere dinamica — Pacchetto da pubblicare
+# Barbiere Mirko — App dinamica pronta da mettere online
 
-Demo anonima, pronta da mettere online. Le prenotazioni si salvano davvero
-in un database, gli orari occupati spariscono per tutti e il barbiere gestisce
-tutto dal pannello.
+App completa del salone Barbiere Mirko (Catanzaro Lido, Viale Crotone 137):
+vetrina con i servizi, prenotazioni online salvate davvero in un database,
+assistente prenotazioni in chat, lista d'attesa che riempie i buchi,
+promemoria WhatsApp da inviare con un clic e pannello del barbiere con PIN.
 
 **Cosa c'è in questa cartella**
-- `supabase/schema.sql` — tabelle e servizi di esempio
+- `supabase/schema.sql` — tabelle e dati del salone (5 tabelle)
 - `pages/index.js` — vetrina + prenotazione cliente
-- `pages/admin.js` — pannello barbiere (login con PIN)
+- `components/BookingAssistant.js` — assistente prenotazioni in chat
+- `pages/admin.js` — pannello barbiere (login con PIN): agenda, servizi,
+  blocchi orari, lista d'attesa e slot liberati, promemoria e richiami
 - `pages/api/admin-login.js` — controllo PIN lato server
+- `pages/api/reminders.js` — elenco promemoria di domani (non invia nulla)
 - `lib/supabase.js` — collegamento a Supabase e orari prenotabili
 - `package.json`, `next.config.js`, `vercel.json`, `.env.example`, `.gitignore`
 - `DEPLOY-CHECKLIST.md` — controlli prima di andare online
+- `VENDITA.md` — cosa è incluso nel prezzo, cosa no, e consegna al cliente
 
-**Nessun dato reale:** servizi generici (Taglio, Barba, Taglio + Barba),
-nessun nome, telefono o numero WhatsApp reale. Il campo WhatsApp è vuoto
-e va impostato dal pannello.
+**Dati del salone già impostati:** Barbiere Mirko, Viale Crotone 137
+Catanzaro Lido, WhatsApp 329 336 8161, Instagram @barbiere_mirko, servizi
+Taglio €15, Barba €10, Taglio + Barba €22, orari 09:00-13:00 e 15:00-19:00,
+chiuso domenica. Nome, WhatsApp, orari e servizi si cambiano dal pannello
+`/admin`, senza toccare il codice. Per un altro salone, cambia gli stessi
+dati dal pannello (o nel file `supabase/schema.sql` prima del primo deploy).
 
 ---
 
@@ -49,8 +57,8 @@ Tempo stimato: 30–60 minuti la prima volta, seguendo i passi sotto.
 5. Nel menu a sinistra clicca **SQL Editor**, poi **New query**.
 6. Apri il file `supabase/schema.sql` di questo pacchetto, copia tutto il
    testo, incollalo nella query e clicca **Run**.
-   Se va tutto bene crea 4 tabelle: `services`, `bookings`, `blocked_slots`,
-   `settings`, con i servizi di esempio già inseriti.
+   Se va tutto bene crea 5 tabelle: `services`, `bookings`, `blocked_slots`,
+   `settings`, `waitlist`, con i servizi e le impostazioni del salone già inseriti.
 7. Per prendere le chiavi: menu **Project Settings** (icona ingranaggio) →
    **API**. Copia e tieni da parte:
    - **Project URL** → è `NEXT_PUBLIC_SUPABASE_URL`
@@ -59,9 +67,11 @@ Tempo stimato: 30–60 minuti la prima volta, seguendo i passi sotto.
      (segreta: non metterla mai nel codice, solo in Vercel, passo 3)
 
 > Sicurezza: lo schema lascia le tabelle accessibili per far funzionare
-> subito la demo. Prima di usarlo per clienti veri, attiva Row Level
+> subito l'app. Prima di usarlo per clienti veri, attiva Row Level
 > Security in Supabase con policy dedicate (vedi nota in fondo a
 > `schema.sql`). Per la prima pubblicazione di prova va bene così.
+> Per un nuovo salone, esegui lo schema e poi cambia nome, WhatsApp,
+> servizi e orari dal pannello `/admin`.
 
 ---
 
@@ -166,10 +176,16 @@ Se vuoi un indirizzo tuo invece di `...vercel.app`:
 - **Barbiere** (`/admin`): entra con il PIN (controllato lato server in
   `pages/api/admin-login.js` con `ADMIN_PIN`). Vede l'agenda per data,
   conferma / completa / annulla / sposta le prenotazioni, blocca orari,
-  gestisce servizi e impostazioni.
-- **Database:** 4 tabelle in `supabase/schema.sql`. I prezzi sono in
+  gestisce servizi e impostazioni. Nella tab **Lista d'attesa** vede chi
+  aspetta uno slot occupato e, quando lo slot si libera, il pulsante per
+  contattarlo su WhatsApp con il messaggio già pronto. Nella tab
+  **Promemoria e richiami** trova le prenotazioni di domani da ricordare
+  su WhatsApp e i clienti da richiamare (ultima prenotazione da almeno
+  21 giorni). Niente invii automatici: ogni messaggio parte con un clic.
+- **Database:** 5 tabelle in `supabase/schema.sql`. I prezzi sono in
   centesimi (`price_cents`: 1500 = € 15,00). Gli stati prenotazione sono
-  `pending`, `confirmed`, `completed`, `cancelled`.
+  `pending`, `confirmed`, `completed`, `cancelled`; gli stati della lista
+  d'attesa sono `waiting`, `contacted`, `booked`, `removed`.
 
 ## Test in locale (facoltativo)
 

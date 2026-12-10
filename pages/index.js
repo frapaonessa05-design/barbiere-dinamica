@@ -178,7 +178,7 @@ export default function Home() {
           <p className="section-sub">Barbiere Mirko, a Catanzaro Lido.</p>
           <div className="salon-grid">
             <div className="card salon-card">
-              <p><strong>Barbiere Mirko</strong> è il barbiere di Catanzaro Lido, in {SHOP_ADDRESS}. Nel salone si curano taglio, sfumature e barba, con attenzione ai dettagli: fade, ricci e ciuffi texturizzati, barba curata.</p>
+              <p><strong>Barbiere Mirko</strong> è il barbiere di Catanzaro Lido, in{' '}{SHOP_ADDRESS}. Nel salone si curano taglio, sfumature e barba, con attenzione ai dettagli: fade, ricci e ciuffi texturizzati, barba curata.</p>
               <p>Un barbershop moderno e artigianale, con specchi, poltrone rosse e il palo da barbiere. Prenoti online in un minuto e il posto è garantito.</p>
             </div>
             <div className="card salon-facts">
@@ -219,7 +219,7 @@ export default function Home() {
                   <span className="service-name">{s.name}</span>
                   <span className="service-price">{formatPrice(s.price_cents)}</span>
                 </span>
-                <span className="service-meta">&#128336; {s.duration_minutes} min{serviceId === s.id ? ' &middot; Selezionato' : ''}</span>
+                <span className="service-meta">&#128336; {s.duration_minutes} min{serviceId === s.id ? ' · Selezionato' : ''}</span>
               </button>
             ))}
           </div>

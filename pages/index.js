@@ -1,6 +1,25 @@
 import { useEffect, useState } from 'react';
 import { supabase, TIME_SLOTS, formatPrice, makeBookingCode } from '../lib/supabase';
 
+const SHOP_ADDRESS = 'Viale Crotone 137, Catanzaro Lido';
+const INSTAGRAM_URL = 'https://www.instagram.com/barbiere_mirko';
+const INSTAGRAM_HANDLE = '@barbiere_mirko';
+const INSTAGRAM_REELS_URL = 'https://www.instagram.com/barbiere_mirko/reels/';
+const WHATSAPP_DEFAULT = '393293368161';
+// Lavori migliori dal profilo Instagram @barbiere_mirko, verificati il 10/12/2026.
+// Descrizioni fedeli a quanto visibile in griglia; nessuna didascalia inventata.
+// I singoli post chiedono l'accesso, quindi niente URL CDN Instagram con token:
+// ogni card rimanda al profilo / ai reel.
+const GALLERY = [
+  { kind: 'Video', date: '16/01/2025', title: 'Ricci e fade allo specchio', desc: 'Il barbiere allo specchio con ring light mentre sistema i ricci di un cliente con fade laterale.', tone: 'g1' },
+  { kind: 'Video', date: '09/01/2025', title: 'Fade sfumato, ciuffo corto', desc: 'Primo piano laterale di fade sfumato con ciuffo corto.', tone: 'g2' },
+  { kind: 'Foto', date: '09/01/2025', title: 'Al lavatesta', desc: 'Retro testa, capelli raccolti con pinze, mantellina bianca con forbici e baffi, vicino al lavatesta.', tone: 'g3' },
+  { kind: 'Video', date: '27/08/2024', title: 'Ciuffo riccio schiarito', desc: 'Profilo cliente con ciuffo riccio schiarito, fade e barba.', tone: 'g4' },
+  { kind: 'Video', date: '26/07/2024', title: 'Rifinitura con forbici', desc: 'Il barbiere rifinisce con forbici e pettine l\u2019attaccatura, in poltrona rossa.', tone: 'g1' },
+  { kind: 'Video', date: '22/06/2024', title: 'Riga netta e fade', desc: 'Capelli lisci pettinati all\u2019indietro con riga netta e fade.', tone: 'g2' },
+  { kind: 'Video', date: '23/05/2024', title: 'Barba curata in poltrona', desc: 'Cliente in poltrona con barba curata, barbiere con forbici.', tone: 'g3' },
+];
+
 const STATUS_LABEL = { pending: 'In attesa', confirmed: 'Confermata', completed: 'Completata', cancelled: 'Annullata' };
 
 export default function Home() {
@@ -41,8 +60,8 @@ export default function Home() {
 
   const freeSlots = TIME_SLOTS.filter((t) => !taken.includes(t));
   const today = new Date().toISOString().slice(0, 10);
-  const whatsapp = settings.whatsapp_number || '';
-  const shopName = settings.shop_name || 'Barber Shop Demo';
+  const whatsapp = settings.whatsapp_number || WHATSAPP_DEFAULT;
+  const shopName = settings.shop_name || 'Barbiere Mirko';
 
   async function submit(e) {
     e.preventDefault();
@@ -92,8 +111,9 @@ export default function Home() {
     <>
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="/">{shopName}<small>Barbiere &middot; Prenotazioni online</small></a>
+          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" /><span>{shopName}<small>Catanzaro Lido &middot; Prenotazioni online</small></span></a>
           <div className="header-actions">
+            <a className="btn btn-ghost" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a>
             <a className="btn btn-primary" href="#prenota">Prenota</a>
             <a className="btn btn-ghost" href="/admin">Pannello barbiere</a>
           </div>
@@ -102,18 +122,37 @@ export default function Home() {
 
       <section className="hero">
         <div className="container">
-          <span className="eyebrow">Prenotazioni online &middot; Posto garantito</span>
+          <span className="eyebrow">Barbiere &middot; Catanzaro Lido</span>
           <h1>{shopName}</h1>
           <p className="tagline">Tagli, barba e cura dell&rsquo;uomo, con la prenotazione in un minuto.</p>
+          <p className="meta">&#128205; {SHOP_ADDRESS}</p>
           <p className="meta">Orari: {settings.opening_hours || '09:00-13:00, 15:00-19:00'} &mdash; Chiuso: {settings.closed_day || 'Domenica'}</p>
           <div className="hero-cta">
             <a className="btn btn-primary" href="#prenota">Prenota il tuo posto</a>
             <a className="btn btn-ghost" href="#servizi">Vedi i servizi</a>
+            <a className="btn btn-ghost" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a>
+            <a className="btn btn-ghost" href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp 329 336 8161</a>
           </div>
         </div>
       </section>
 
       <main className="container">
+        <section className="section" id="salone">
+          <h2>Il salone</h2>
+          <p className="section-sub">Barbiere Mirko, a Catanzaro Lido.</p>
+          <div className="salon-grid">
+            <div className="card salon-card">
+              <p><strong>Barbiere Mirko</strong> è il barbiere di Catanzaro Lido, in {SHOP_ADDRESS}. Nel salone si curano taglio, sfumature e barba, con attenzione ai dettagli: fade, ricci e ciuffi texturizzati, barba curata.</p>
+              <p>Un barbershop moderno e artigianale, con specchi, poltrone rosse e il palo da barbiere. Prenoti online in un minuto e il posto è garantito.</p>
+            </div>
+            <div className="card salon-facts">
+              <p><strong>Dove</strong><br />{SHOP_ADDRESS}</p>
+              <p><strong>Orari</strong><br />{settings.opening_hours || '09:00-13:00, 15:00-19:00'}<br />Chiuso: {settings.closed_day || 'Domenica'}</p>
+              <p><strong>Contatti</strong><br /><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a><br /><a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp 329 336 8161</a></p>
+            </div>
+          </div>
+        </section>
+
         <section className="section" id="servizi">
           <h2>I servizi</h2>
           <p className="section-sub">Scegli il trattamento, il resto lo fai in due passi.</p>
@@ -137,6 +176,39 @@ export default function Home() {
               </button>
             ))}
           </div>
+        </section>
+
+        <section className="section" id="lavori">
+          <h2>I nostri lavori</h2>
+          <p className="section-sub">Una selezione dal profilo Instagram {INSTAGRAM_HANDLE}: fade, ricci e barba curata. Le foto e i video originali sono su Instagram.</p>
+          <div className="gallery-grid">
+            {GALLERY.map((g) => (
+              <a key={g.title + g.date} className="gallery-card" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">
+                <span className={'gallery-visual ' + g.tone}>
+                  <span className="gallery-type">{g.kind === 'Video' ? '\u25B6 Video' : '\u2318 Foto'}</span>
+                  <span className="gallery-title">{g.title}</span>
+                </span>
+                <span className="gallery-body">
+                  <span className="gallery-date">{g.date}</span>
+                  <span>{g.desc}</span>
+                  <span className="gallery-link">Vedi su Instagram &rarr;</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        <section className="section" id="video">
+          <h2>Video dal salone</h2>
+          <p className="section-sub">I lavori in video, dal profilo Instagram del salone.</p>
+          <a className="video-card" href={INSTAGRAM_REELS_URL} target="_blank" rel="noreferrer">
+            <span className="video-play" aria-hidden="true">&#9654;</span>
+            <span>
+              <strong>Guarda i reel di {INSTAGRAM_HANDLE}</strong>
+              <span className="video-sub">Fade, ricci e barba curata in video, direttamente su Instagram. I video non sono incorporati qui perché i link di Instagram cambiano e si rompono.</span>
+            </span>
+            <span className="btn btn-primary">Apri i reel &rarr;</span>
+          </a>
         </section>
 
         <section className="section" id="prenota">
@@ -235,6 +307,9 @@ export default function Home() {
             <div>
               <h3>{shopName}</h3>
               <p>Tagli, barba e cura dell&rsquo;uomo.</p>
+              <p>{SHOP_ADDRESS}</p>
+              <p><a href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a></p>
+              <p><a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">WhatsApp 329 336 8161</a></p>
               <p>Prenota online in un minuto, senza telefonate.</p>
             </div>
             <div>
@@ -245,7 +320,7 @@ export default function Home() {
               <p><a href="/admin">Area barbiere</a></p>
             </div>
           </div>
-          <div className="footer-bottom">Demo anonima — nessun dato reale. Servizi e orari si modificano dal pannello barbiere.</div>
+          <div className="footer-bottom">Barbiere Mirko &mdash; {SHOP_ADDRESS} &middot; Instagram {INSTAGRAM_HANDLE} &middot; Servizi e orari si modificano dal pannello barbiere.</div>
         </div>
       </footer>
     </>

@@ -125,14 +125,14 @@ export default function Admin() {
   const pendingCount = bookings.filter((b) => b.status === 'pending').length;
   const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
   const completedCount = bookings.filter((b) => b.status === 'completed').length;
-  const shopName = settings.shop_name || 'Barber Shop Demo';
+  const shopName = settings.shop_name || 'Barbiere Mirko';
 
   if (!authed) {
     return (
       <>
         <header className="site-header">
           <div className="header-inner">
-            <a className="brand" href="/">{shopName}<small>Barbiere &middot; Prenotazioni online</small></a>
+            <a className="brand" href="/">{shopName}<small>Catanzaro Lido &middot; Prenotazioni online</small></a>
             <div className="header-actions">
               <a className="btn btn-ghost" href="/">Torna alla vetrina</a>
             </div>

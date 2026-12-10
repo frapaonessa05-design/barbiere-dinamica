@@ -42,9 +42,16 @@ export default function Home() {
   const [search, setSearch] = useState('');
   const [found, setFound] = useState([]);
   const [searched, setSearched] = useState(false);
+  // Calendario mensile: mese mostrato e slot occupati per giorno (dati reali).
+  const [calMonth, setCalMonth] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
+  const [monthTaken, setMonthTaken] = useState({});
 
   useEffect(() => { loadAll(); }, []);
   useEffect(() => { if (date) loadTaken(date); }, [date]);
+  useEffect(() => { loadMonth(calMonth.y, calMonth.m); }, [calMonth]);
 
   async function loadAll() {
     const { data: s } = await supabase.from('services').select('*').eq('active', true).order('price_cents');
@@ -63,6 +70,20 @@ export default function Home() {
     setTime('');
   }
 
+  // Quanti slot sono già occupati per ogni giorno del mese mostrato
+  // (prenotazioni attive + slot bloccati): è la fonte dei colori del calendario.
+  async function loadMonth(y, m) {
+    const first = y + '-' + String(m + 1).padStart(2, '0') + '-01';
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const last = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(lastDay).padStart(2, '0');
+    const { data: b } = await supabase.from('bookings').select('date').gte('date', first).lte('date', last).neq('status', 'cancelled');
+    const { data: bl } = await supabase.from('blocked_slots').select('date').gte('date', first).lte('date', last);
+    const counts = {};
+    (b || []).forEach((x) => { counts[x.date] = (counts[x.date] || 0) + 1; });
+    (bl || []).forEach((x) => { counts[x.date] = (counts[x.date] || 0) + 1; });
+    setMonthTaken(counts);
+  }
+
   const today = todayLocalStr();
   const CLOSED_DAY_NUM = { domenica: 0, lunedi: 1, 'lunedì': 1, martedi: 2, 'martedì': 2, mercoledi: 3, 'mercoledì': 3, giovedi: 4, 'giovedì': 4, venerdi: 5, 'venerdì': 5, sabato: 6 };
   const closedDayName = (settings.closed_day || 'Domenica').trim().toLowerCase();
@@ -74,6 +95,32 @@ export default function Home() {
   const whatsapp = normalizeWhatsApp(settings.whatsapp_number || WHATSAPP_DEFAULT);
   const shopName = settings.shop_name || 'Barbiere Mirko';
   const selectedService = services.find((s) => s.id === serviceId);
+
+  // --- Calendario mensile con disponibilità reali ---
+  const MONTH_NAMES = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+  const calYear = calMonth.y;
+  const calMon = calMonth.m;
+  const calDays = new Date(calYear, calMon + 1, 0).getDate();
+  const calOffset = (new Date(calYear, calMon, 1).getDay() + 6) % 7;
+  const calCells = [];
+  for (let i = 0; i < calOffset; i++) calCells.push(null);
+  for (let d = 1; d <= calDays; d++) calCells.push(d);
+  const isCurrentMonth = calYear === new Date().getFullYear() && calMon === new Date().getMonth();
+  function shiftMonth(delta) {
+    setCalMonth((prev) => {
+      const d = new Date(prev.y, prev.m + delta, 1);
+      return { y: d.getFullYear(), m: d.getMonth() };
+    });
+  }
+  function dayStatus(ds) {
+    if (ds < today) return 'past';
+    const d = new Date(ds + 'T12:00:00');
+    if (closedDayNum !== undefined && d.getDay() === closedDayNum) return 'closed';
+    const takenCount = monthTaken[ds] || 0;
+    if (takenCount >= TIME_SLOTS.length) return 'full';
+    if (takenCount > 0) return 'partial';
+    return 'free';
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -121,6 +168,7 @@ export default function Home() {
     // Modulo azzerato dopo il successo: niente doppie prenotazioni per sbaglio.
     setDate(''); setTime(''); setName(''); setPhone(''); setNotes(''); setTaken([]);
     loadTaken(date);
+    loadMonth(calMonth.y, calMonth.m);
   }
 
   async function searchBooking(e) {
@@ -140,6 +188,7 @@ export default function Home() {
     if (error) { setMessage('Non sono riuscito ad annullare: ' + error.message + ' Riprova tra un attimo.'); return; }
     setFound(found.map((b) => (b.id === id ? { ...b, status: 'cancelled' } : b)));
     if (date) loadTaken(date);
+    loadMonth(calMonth.y, calMonth.m);
     setMessage('Prenotazione annullata. L\u2019orario è tornato libero per gli altri clienti.');
   }
 
@@ -147,11 +196,9 @@ export default function Home() {
     <>
       <header className="site-header">
         <div className="header-inner">
-          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" /><span>{shopName}<small>Catanzaro Lido &middot; Prenotazioni online</small></span></a>
+          <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" /><span>{shopName}</span></a>
           <div className="header-actions">
-            <a className="btn btn-ghost" href={INSTAGRAM_URL} target="_blank" rel="noreferrer">Instagram {INSTAGRAM_HANDLE}</a>
             <a className="btn btn-primary" href="#prenota">Prenota</a>
-            <a className="btn btn-ghost" href="/admin">Pannello barbiere</a>
           </div>
         </div>
       </header>
@@ -273,9 +320,43 @@ export default function Home() {
 
             <div className="step">
               <p className="step-title"><span className="step-num">2</span> Giorno</p>
-              <label className="field">Data
-                <input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
-              </label>
+              <div className="calendar">
+                <div className="cal-head">
+                  <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} disabled={isCurrentMonth} aria-label="Mese precedente">&larr;</button>
+                  <span className="cal-title">{MONTH_NAMES[calMon]} {calYear}</span>
+                  <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} aria-label="Mese successivo">&rarr;</button>
+                </div>
+                <div className="cal-grid" role="grid" aria-label="Calendario disponibilità">
+                  {['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map((d) => <span key={d} className="cal-dow">{d}</span>)}
+                  {calCells.map((d, i) => {
+                    if (!d) return <span key={'e' + i} className="cal-empty" aria-hidden="true" />;
+                    const ds = calYear + '-' + String(calMon + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+                    const st = dayStatus(ds);
+                    const freeCount = TIME_SLOTS.length - (monthTaken[ds] || 0);
+                    const label = st === 'free' ? 'Libero' : st === 'partial' ? freeCount + (freeCount === 1 ? ' libero' : ' liberi') : st === 'full' ? 'Esaurito' : st === 'closed' ? 'Chiuso' : 'Passato';
+                    const disabled = st === 'past' || st === 'closed' || st === 'full';
+                    return (
+                      <button key={ds} type="button" disabled={disabled} aria-pressed={date === ds} aria-label={d + ' ' + MONTH_NAMES[calMon] + ' ' + calYear + ': ' + label} className={'cal-day ' + st + (ds === today ? ' today' : '') + (date === ds ? ' selected' : '')} onClick={() => setDate(ds)}>
+                        <span>{d}</span>
+                        <small>{label}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="cal-legend">
+                  <span><i style={{ background: '#4ade80' }} />Libero</span>
+                  <span><i style={{ background: '#f59e0b' }} />Alcuni liberi</span>
+                  <span><i style={{ background: '#f87171' }} />Esaurito</span>
+                  <span><i style={{ background: '#6b7280' }} />Chiuso</span>
+                  <span><i style={{ background: '#e8c98a' }} />Oggi</span>
+                </div>
+              </div>
+              <details className="cal-fallback">
+                <summary>Preferisci scegliere la data dal calendario classico?</summary>
+                <label className="field">Data
+                  <input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
+                </label>
+              </details>
             </div>
 
             <div className="step">
@@ -377,10 +458,9 @@ export default function Home() {
               <p>{settings.opening_hours || '09:00-13:00, 15:00-19:00'}</p>
               <p>Chiuso: {settings.closed_day || 'Domenica'}</p>
               {whatsapp && <p><a target="_blank" rel="noreferrer" href={`https://wa.me/${whatsapp}`}>Contattaci su WhatsApp</a></p>}
-              <p><a href="/admin">Area barbiere</a></p>
             </div>
           </div>
-          <div className="footer-bottom">Barbiere Mirko &mdash; {SHOP_ADDRESS} &middot; Instagram {INSTAGRAM_HANDLE} &middot; Prenota online in un minuto.</div>
+          <div className="footer-bottom">Barbiere Mirko &mdash; {SHOP_ADDRESS} &middot; Instagram {INSTAGRAM_HANDLE} &middot; Prenota online in un minuto. <a className="admin-link" href="/admin">Area barbiere</a></div>
         </div>
       </footer>
     </>

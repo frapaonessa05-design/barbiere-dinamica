@@ -105,6 +105,7 @@ export default function Home() {
   const calCells = [];
   for (let i = 0; i < calOffset; i++) calCells.push(null);
   for (let d = 1; d <= calDays; d++) calCells.push(d);
+  while (calCells.length % 7 !== 0) calCells.push(null);
   const isCurrentMonth = calYear === new Date().getFullYear() && calMon === new Date().getMonth();
   function shiftMonth(delta) {
     setCalMonth((prev) => {

@@ -54,10 +54,10 @@ ci sono promesse di incassi, garanzie di nuovi clienti o recensioni.
 - Elenco dei clienti da richiamare: solo clienti reali con prenotazioni
   passate (ultimo appuntamento da almeno 21 giorni), con messaggio
   pronto da inviare con un clic. Testo passaparola pronto da girare.
-- Endpoint `GET /api/reminders` che elenca i promemoria di domani:
-  elenca soltanto, non invia nulla.
 - Niente invii automatici di massa e niente spam: ogni messaggio parte
-  solo con un clic del barbiere.
+  solo con un clic del barbiere. I promemoria si calcolano nel pannello
+  stesso: non c'è un endpoint pubblico che li elenchi, per non esporre
+  nomi e telefoni dei clienti a chiunque.
 
 **Pannello del barbiere (`/admin`, login con PIN)**
 - Agenda per data, conferma / completa / annulla / sposta prenotazioni.
@@ -163,3 +163,19 @@ con preavviso di fine mese; il sito e i dati restano suoi.
   va raccolto dal salone.
 - Nessuna promessa di nuovi clienti o di incassi: l'app toglie lavoro
   di telefono e riempie i buchi, non fa pubblicità da sola.
+
+## Sicurezza — da dire al cliente, onestamente
+
+- Il PIN del pannello è un **cancello di interfaccia**: l'accesso al
+  pannello richiede il PIN (verificato lato server), ma il database
+  Supabase ha la **Row Level Security disattivata** e la chiave anon
+  può leggere e scrivere le tabelle. Chiunque abbia quella chiave può
+  leggere prenotazioni, nomi e telefoni. L'app **non va venduta come
+  "sicura"** finché è così.
+- Prima di un uso su larga scala va attivata RLS con policy dedicate
+  (lettura pubblica dei soli servizi, scrittura di prenotazioni e lista
+  d'attesa limitata, scrittura admin solo con service role). È un lavoro
+  da fare con la manutenzione o a parte, non è incluso nei 500 euro.
+- Per un piccolo salone con pochi clienti al giorno il rischio è
+  contenuto, ma va dichiarato: i dati dei clienti vanno trattati con
+  cura e il consenso per i promemoria va raccolto dal salone.

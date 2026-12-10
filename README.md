@@ -12,7 +12,7 @@ promemoria WhatsApp da inviare con un clic e pannello del barbiere con PIN.
 - `pages/admin.js` — pannello barbiere (login con PIN): agenda, servizi,
   blocchi orari, lista d'attesa e slot liberati, promemoria e richiami
 - `pages/api/admin-login.js` — controllo PIN lato server
-- `pages/api/reminders.js` — elenco promemoria di domani (non invia nulla)
+- Promemoria e richiami: si calcolano nel pannello admin, senza endpoint pubblico (niente nomi e telefoni esposti a chiunque).
 - `lib/supabase.js` — collegamento a Supabase e orari prenotabili
 - `package.json`, `next.config.js`, `vercel.json`, `.env.example`, `.gitignore`
 - `DEPLOY-CHECKLIST.md` — controlli prima di andare online

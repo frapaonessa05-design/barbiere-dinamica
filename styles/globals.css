@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,900;1,500&display=swap');
 
-/* Tema "Barbershop-editorial" della demo iniziale:
-   sfondo caldo, inchiostro scuro, accento ambra. */
+/* Tema "Barbershop-editorial" di Barbiere Mirko:
+   sfondo caldo, inchiostro scuro, accenti rosso barbiere e oro. */
 :root {
   --bg: #f5efe4;
   --surface: #fffaf0;
@@ -37,7 +37,7 @@ h1, h2, h3, .font-display {
 .container { max-width: 800px; margin: 0 auto; padding: 0 20px; }
 .container-wide { max-width: 960px; margin: 0 auto; padding: 0 20px; }
 
-/* Intestazione scura, sticky, come nella demo iniziale */
+/* Intestazione scura, sticky, con riga oro */
 .site-header {
   position: sticky; top: 0; z-index: 10;
   background: var(--ink); color: var(--on-ink);
@@ -299,4 +299,155 @@ input:focus, select:focus, textarea:focus {
   flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%;
   background: var(--accent); color: #fff; display: inline-flex;
   align-items: center; justify-content: center; font-size: 22px;
+}
+
+/* ============ Design artigianale Barbiere Mirko ============
+   Niente look da template: texture CSS a strati, palo da barbiere
+   disegnato, righe oro, cornici, layout editoriale asimmetrico.
+   Palette: inchiostro scuro, rosso barbiere, oro. */
+
+/* Hero a strati: pinstripe, puntinato, alone rosso, bordo inferiore a forbici */
+.hero {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(ellipse 55% 70% at 88% 8%, rgba(185, 28, 28, 0.38), transparent 60%),
+    radial-gradient(ellipse 60% 80% at 0% 100%, rgba(146, 64, 14, 0.35), transparent 55%),
+    repeating-linear-gradient(115deg, rgba(232, 201, 138, 0.05) 0 2px, transparent 2px 26px),
+    radial-gradient(rgba(232, 201, 138, 0.10) 1px, transparent 1.4px),
+    linear-gradient(160deg, #2b1f11 0%, var(--ink) 55%, #0e0a06 100%);
+  background-size: auto, auto, auto, 22px 22px, auto;
+  border-bottom: 3px solid var(--accent);
+}
+.hero::before {
+  /* palo da barbiere grande, a destra, sfumato nello sfondo */
+  content: ""; position: absolute; right: 6%; top: -30px; bottom: -30px; width: 54px;
+  background: repeating-linear-gradient(45deg, #b91c1c 0 14px, #f5efe4 14px 28px, #1d4ed8 28px 42px, #f5efe4 42px 56px);
+  border-radius: 27px; opacity: 0.16; transform: rotate(6deg);
+  box-shadow: 0 0 0 6px rgba(0,0,0,0.25);
+}
+.hero::after {
+  /* riga di forbici lungo il fondo dell'hero */
+  content: "✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂  ✂";
+  position: absolute; left: 0; right: 0; bottom: 6px; text-align: center;
+  color: rgba(232, 201, 138, 0.35); font-size: 13px; letter-spacing: 14px;
+  pointer-events: none; white-space: nowrap; overflow: hidden;
+}
+.hero .container { position: relative; z-index: 1; padding-bottom: 18px; }
+.hero h1 { text-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+.hero h1::after {
+  content: ""; display: block; width: 84px; height: 4px; margin-top: 14px;
+  background: linear-gradient(90deg, #b91c1c, #e8c98a);
+  border-radius: 2px;
+}
+.hero .tagline { font-family: "Playfair Display", Georgia, serif; font-style: italic; }
+
+/* Palo da barbiere nel marchio: più alto, con cappucci oro */
+.brand-mark {
+  width: 16px; height: 38px;
+  background: repeating-linear-gradient(45deg, #b91c1c 0 7px, #fff 7px 14px, #1d4ed8 14px 21px, #fff 21px 28px);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35), 0 0 0 2px #b45309;
+}
+
+/* Titoli di sezione con numero editoriale e riga oro */
+.section { position: relative; }
+.section h2 { position: relative; padding-left: 0; }
+.section h2::before {
+  content: "—"; color: #b91c1c; margin-right: 8px;
+}
+.section-sub { border-left: 3px solid #e8c98a; padding-left: 10px; }
+
+/* Salone asimmetrico: la scheda dei fatti sporge e ruota di un filo */
+.salon-grid { grid-template-columns: 1.5fr 1fr; align-items: start; }
+.salon-facts { transform: rotate(0.6deg); box-shadow: 4px 6px 0 rgba(180, 83, 9, 0.18); }
+.salon-card { border-top: 3px solid #b91c1c; }
+.salon-card p:first-child::first-letter {
+  font-family: "Playfair Display", Georgia, serif; font-size: 34px; font-weight: 900;
+  color: var(--accent-strong); float: left; line-height: 0.9; padding-right: 6px;
+}
+
+/* Come funziona */
+.how-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 640px) { .how-grid { grid-template-columns: 1fr; } }
+.how-card { border-top: 3px solid var(--accent); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.how-card:nth-child(2) { transform: translateY(8px); }
+.how-card:hover { transform: translateY(-3px); box-shadow: 0 10px 22px rgba(34, 26, 16, 0.16); }
+.how-card strong { display: block; font-family: "Playfair Display", Georgia, serif; font-size: 19px; margin: 10px 0 4px; }
+.how-card p { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* Servizi: riga tratteggiata da listino e forbici */
+.service-card { position: relative; transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.service-card:hover { transform: translateY(-2px); }
+.service-card .service-top { border-bottom: 1px dashed var(--border); padding-bottom: 8px; }
+.service-card.selected .service-top { border-bottom-color: var(--accent); }
+
+/* Galleria editoriale: card sfalsate, cornice oro in hover */
+.gallery-grid { grid-template-columns: 1fr 1fr; }
+.gallery-card { transition: transform 0.18s ease, box-shadow 0.18s ease; }
+.gallery-card:nth-child(even) { transform: translateY(14px); }
+.gallery-card:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(34, 26, 16, 0.22); border-color: #b45309; }
+.gallery-card:nth-child(even):hover { transform: translateY(11px); }
+.gallery-visual { border-bottom: 2px solid rgba(232, 201, 138, 0.6); }
+
+/* Video: cornice doppia */
+.video-card { box-shadow: 0 0 0 1px rgba(232, 201, 138, 0.5), 0 10px 26px rgba(0,0,0,0.28); }
+
+/* Nota privacy sotto il modulo */
+.privacy-note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+
+/* Recensioni: due card sfalsate */
+.reviews-grid { grid-template-columns: 1fr 1fr; }
+.reviews-grid .review-card:nth-child(2) { transform: translateY(10px); }
+
+/* ============ Assistente prenotazioni in chat ============ */
+.chat-fab {
+  position: fixed; right: 18px; bottom: 18px; z-index: 50;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--ink); color: var(--on-ink);
+  border: 2px solid #b45309; border-radius: 999px;
+  padding: 12px 18px; font-size: 15px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.35);
+  transition: transform 0.15s ease;
+}
+.chat-fab:hover { transform: translateY(-2px); }
+.chat-panel {
+  position: fixed; right: 18px; bottom: 78px; z-index: 50;
+  width: min(360px, calc(100vw - 36px)); max-height: min(560px, calc(100dvh - 110px));
+  display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden;
+  box-shadow: 0 18px 44px rgba(0,0,0,0.35);
+}
+.chat-head {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--ink); color: var(--on-ink); padding: 12px 14px;
+  border-bottom: 3px solid var(--accent);
+}
+.chat-head strong { display: block; font-size: 15px; }
+.chat-head small { display: block; color: #c9b896; font-size: 12px; }
+.chat-pole {
+  flex: 0 0 auto; width: 12px; height: 32px; border-radius: 6px;
+  background: repeating-linear-gradient(45deg, #b91c1c 0 6px, #fff 6px 12px, #1d4ed8 12px 18px, #fff 18px 24px);
+}
+.chat-close { margin-left: auto; background: transparent; border: 0; color: var(--on-ink); font-size: 16px; cursor: pointer; }
+.chat-body { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.chat-msg {
+  max-width: 88%; padding: 9px 12px; border-radius: 12px;
+  font-size: 14px; line-height: 1.45; white-space: pre-line;
+}
+.chat-bot { background: var(--surface-2); color: var(--text); align-self: flex-start; border-bottom-left-radius: 4px; }
+.chat-user { background: var(--ink); color: var(--on-ink); align-self: flex-end; border-bottom-right-radius: 4px; }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-chip {
+  border: 1px solid var(--accent); background: #fff; color: var(--accent-strong);
+  border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.chat-chip:hover { background: var(--accent); color: #fff; }
+.chat-date { display: flex; gap: 8px; align-items: center; }
+.chat-date input { margin-top: 0; }
+.chat-input-row { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.chat-input-row input { margin-top: 0; }
+.chat-foot { margin: 0; padding: 0 12px 10px; color: var(--muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .chat-panel { right: 12px; bottom: 72px; width: calc(100vw - 24px); }
+  .chat-fab { right: 12px; bottom: 12px; }
 }

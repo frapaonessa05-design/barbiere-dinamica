@@ -246,3 +246,57 @@ input:focus, select:focus, textarea:focus {
 }
 .admin-row:last-child { border-bottom: 0; }
 .btn-small { padding: 7px 14px; font-size: 13px; }
+
+/* Identità Barbiere Mirko: palo da barbiere, salone, galleria, video */
+.site-header .brand { display: inline-flex; align-items: center; gap: 10px; }
+.brand-mark {
+  flex: 0 0 auto; width: 14px; height: 34px; border-radius: 7px;
+  background: repeating-linear-gradient(180deg, #b91c1c 0 6px, #fff 6px 12px, #1d4ed8 12px 18px, #fff 18px 24px);
+  border: 1px solid rgba(255,255,255,0.5);
+}
+.hero p.meta { margin-bottom: 6px; }
+.hero p.meta:last-of-type { margin-bottom: 24px; }
+
+.salon-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .salon-grid { grid-template-columns: 1fr; } }
+.salon-card p { margin: 0 0 10px; }
+.salon-card p:last-child { margin-bottom: 0; }
+.salon-facts p { margin: 0 0 12px; }
+.salon-facts p:last-child { margin-bottom: 0; }
+
+.gallery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .gallery-grid { grid-template-columns: 1fr; } }
+.gallery-card {
+  display: block; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden; text-decoration: none; color: var(--text);
+}
+.gallery-card:hover { border-color: var(--accent); }
+.gallery-visual {
+  display: flex; flex-direction: column; justify-content: space-between;
+  min-height: 150px; padding: 14px; color: #fff;
+}
+.gallery-visual.g1 { background: linear-gradient(150deg, #17130e 0%, #3f2a18 55%, #7f1d1d 100%); }
+.gallery-visual.g2 { background: linear-gradient(150deg, #0e0a06 0%, #44403c 55%, #92400e 100%); }
+.gallery-visual.g3 { background: linear-gradient(150deg, #26221c 0%, #57534e 55%, #991b1b 100%); }
+.gallery-visual.g4 { background: linear-gradient(150deg, #17130e 0%, #7f1d1d 60%, #b45309 100%); }
+.gallery-type {
+  align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; background: rgba(0,0,0,0.45); border-radius: 999px; padding: 5px 11px;
+}
+.gallery-title { font-family: "Playfair Display", Georgia, serif; font-size: 22px; font-weight: 700; line-height: 1.2; }
+.gallery-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.gallery-date { color: var(--muted); font-size: 13px; font-weight: 600; }
+.gallery-link { color: var(--accent-strong); font-weight: 700; font-size: 14px; }
+
+.video-card {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  background: var(--ink); color: var(--on-ink); border-radius: var(--radius);
+  padding: 20px; text-decoration: none; border-bottom: 3px solid var(--accent);
+}
+.video-card strong { display: block; font-family: "Playfair Display", Georgia, serif; font-size: 21px; }
+.video-card .video-sub { display: block; color: #c9b896; margin-top: 4px; max-width: 520px; }
+.video-play {
+  flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%;
+  background: var(--accent); color: #fff; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 22px;
+}
